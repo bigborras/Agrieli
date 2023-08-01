@@ -571,15 +571,13 @@ def show_light_map(light_matrix, msh_grid, PV_central, lim_min, lim_max,
     plotter.show()
 
 
-
-
-
 class Diffuser:
     def __init__(self,
                  file='dplenticular_3D 20 LPI UV-LF.yaml',
-                 tilt=35):
+                 tilt=35, azimut = 270):
         self.file = file
-        self.tilt = tilt  # [°] tilt angle
+        self.tilt = tilt  # [°] TODO infer from PV central tilt angle
+        self.azimut = azimut  # [°] TODO infer from PV central azimut
 
         self.import_config()
         self.build_simple()
@@ -607,7 +605,10 @@ class Diffuser:
              [3, 1, 2, 3], ])  # second triangular mesh
 
         self.first_lenticular_sheet = pyV.PolyData(sheet_vertices, sheet_meshes)
-        print('Done: building the lenticular sheet.')
+        self.first_lenticular_sheet.rotate_y(self.tilt, inplace=True)
+        self.first_lenticular_sheet.rotate_z(self.azimut, inplace=True)
+
+        print('Done: building the lenticular sheet.') # TODO use PASE logger for this
 
 
     def build(self):
@@ -648,10 +649,8 @@ class Diffuser:
         grnd = pyV.PolyData(ground, ground_m)
 
         plotter.add_mesh(grnd, color='green')
-        # plotter.show_axes()
+
         plotter.add_axes(**labels)
-
-
 
         plotter.camera.position = (30, 60, 40)
         plotter.camera.focal_point = (0, 10, 0)
