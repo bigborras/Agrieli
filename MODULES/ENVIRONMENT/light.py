@@ -531,14 +531,15 @@ class Light_shade_scene:
             self.daily_diff_irr_spat[year] = daily_irradiation_diff_spat
 
 
-def show_light_map(light_matrix, msh_grid, PV_central, lim_min, lim_max, lgd_title):
-    
-    grid = pyV.StructuredGrid(msh_grid.X, msh_grid.Y, np.ones((len(msh_grid.X[:,0]),len(msh_grid.X[0,:])))*0.05)
+def show_light_map(light_matrix, msh_grid, PV_central, lim_min, lim_max,
+                   lgd_title):
+    grid = pyV.StructuredGrid(msh_grid.X, msh_grid.Y, np.ones(
+        (len(msh_grid.X[:, 0]), len(msh_grid.X[0, :]))) * 0.05)
 
     test1 = light_matrix.ravel()
-    
+
     labels = dict(zlabel='Z (ZENITH)', xlabel='X (EAST)', ylabel='Y (NORTH)')
-    
+
     plotter = pyV.Plotter()
 
     plotter.add_mesh(PV_central, color='black')
@@ -547,13 +548,13 @@ def show_light_map(light_matrix, msh_grid, PV_central, lim_min, lim_max, lgd_tit
                        [-100, -100, 0],
                        [100, -100, 0]])
 
-    ground_m = np.hstack([[3, 0, 1, 2],    
-                          [3, 1, 2, 3],])
+    ground_m = np.hstack([[3, 0, 1, 2],
+                          [3, 1, 2, 3], ])
 
     grnd = pyV.PolyData(ground, ground_m)
 
     plotter.add_mesh(grnd, color='green')
-    #plotter.show_axes()
+    # plotter.show_axes()
     plotter.add_axes(**labels)
 
     plotter.add_mesh(
@@ -563,8 +564,112 @@ def show_light_map(light_matrix, msh_grid, PV_central, lim_min, lim_max, lgd_tit
         show_edges=False,
         scalar_bar_args={"title": lgd_title},
         clim=[lim_min, lim_max])
-    
+
     plotter.camera.position = (30, 60, 40)
-    plotter.camera.focal_point = (0,10,0)
+    plotter.camera.focal_point = (0, 10, 0)
 
     plotter.show()
+
+
+
+
+
+class Diffuser:
+    def __init__(self,
+                 file='dplenticular_3D 20 LPI UV-LF.yaml',
+                 tilt=35):
+        self.file = file
+        self.tilt = tilt  # [°] tilt angle
+
+        self.import_config()
+        self.build_simple()
+
+    def import_config(self,
+                      path='../../DATABASE'):
+        self.config = YAML_Inputs_provider(file=self.file, path=path).i
+
+    def build_simple(self):
+        # build a simplified version, i.e. a smooth rectangular panel that
+        # diffuses light in 1 preferred direction
+        # after PHOTOVOLTAICS/congigurations.py > create_1st_panel()
+        sheet_dimX = self.config['sizeX']
+        sheet_dimY = self.config['sizeY']
+
+
+        sheet_vertices = np.array(
+            [[-sheet_dimX / 2, sheet_dimY / 2, 0],
+             [sheet_dimX / 2, sheet_dimY / 2, 0],
+             [-sheet_dimX / 2, -sheet_dimY / 2, 0],
+             [sheet_dimX / 2, -sheet_dimY / 2, 0]])
+
+        sheet_meshes = np.hstack(
+            [[3, 0, 1, 2],  # first triangular mesh
+             [3, 1, 2, 3], ])  # second triangular mesh
+
+        self.first_lenticular_sheet = pyV.PolyData(sheet_vertices, sheet_meshes)
+        print('Done: building the lenticular sheet.')
+
+
+    def build(self):
+        #TODO build a slide of the diffuser
+
+        # 1st a cylinder for the lens part
+        cylinder = pyV.Cylinder(center=[1, 2, 3],
+                                direction=[1, 1, 1],
+                                radius=1,
+                                height=2)
+
+        # Then a rectangular cuboid for the bottom part
+
+        # finally glyph that as many times as necessary to build the whole diffuser
+        pass
+
+    def translate(self):
+        self.first_lenticular_sheet.translate((0, 0, 2), inplace=True)
+
+    def show(self, lgd_title=None):
+
+        labels = dict(zlabel='Z (ZENITH)', xlabel='X (EAST)',
+                      ylabel='Y (NORTH)')
+
+        plotter = pyV.Plotter()
+
+        plotter.add_mesh(self.first_lenticular_sheet)
+
+        # Add ground for reference
+        ground = np.array([[-100, 100, 0],
+                           [100, 100, 0],
+                           [-100, -100, 0],
+                           [100, -100, 0]])
+
+        ground_m = np.hstack([[3, 0, 1, 2],
+                              [3, 1, 2, 3], ])
+
+        grnd = pyV.PolyData(ground, ground_m)
+
+        plotter.add_mesh(grnd, color='green')
+        # plotter.show_axes()
+        plotter.add_axes(**labels)
+
+
+
+        plotter.camera.position = (30, 60, 40)
+        plotter.camera.focal_point = (0, 10, 0)
+
+        plotter.show()
+
+
+
+if __name__ == '__main__':
+    print('Running script light.py')
+
+    from MODULES.DATA_MANAGEMENT.yaml_inputs_provider import \
+        YAML_Inputs_provider
+
+    # Build the diffuser based on config file
+    diffuser = Diffuser(file='dplenticular_3D 20 LPI UV-LF.yaml',
+                        tilt=30)
+    #TODO in the simulations: get tilt from PV_central config file
+
+    diffuser.translate()
+    diffuser.show()
