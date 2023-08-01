@@ -15,7 +15,7 @@ class YAML_Inputs_provider:
     
     def __init__(self, file=None, path='INPUTS/'):
         
-        with open (path+file, 'r') as inputs_file:
+        with open (os.path.join(path,file), 'r') as inputs_file:
             
             inputs = yaml.load(inputs_file, Loader=yaml.FullLoader)
             
