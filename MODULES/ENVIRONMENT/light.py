@@ -635,7 +635,7 @@ class Diffuser:
 
         plotter = pyV.Plotter()
 
-        plotter.add_mesh(self.first_lenticular_sheet)
+        plotter.add_mesh(self.first_lenticular_sheet, opacity=0.5)
 
         # Add ground for reference
         ground = np.array([[-100, 100, 0],
