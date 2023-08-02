@@ -11,6 +11,8 @@ import pandas as pd
 import pyvista as pyV
 import pvlib.solarposition as pvlibSP
 import matplotlib.pyplot as plt
+from scipy import interpolate
+from scipy.spatial.transform import Rotation as R
 
 def fibonacci_half_sphere( samples=18):
     
@@ -573,18 +575,25 @@ def show_light_map(light_matrix, msh_grid, PV_central, lim_min, lim_max,
 
 class Diffuser:
     def __init__(self,
-                 file='dplenticular_3D 20 LPI UV-LF.yaml',
-                 tilt=35, azimut = 270):
+                 file='dplenticular_3D 20 LPI UV-LF.yaml', diff_axis = 'X',
+                 tilt=35, azimuth = 270):
         self.file = file
         self.tilt = tilt  # [°] TODO infer from PV central tilt angle
-        self.azimut = azimut  # [°] TODO infer from PV central azimut
+        self.azimuth = azimuth  # [°] TODO infer from PV central azimuth
+        self.diff_axis = diff_axis  # [-]
+
 
         self.import_config()
         self.build_simple()
 
+        self.diffuser_normal_vect = self.get_diffuser_normal_vect()
+        self.diffuser_axis_vect = self.get_diff_axis_vect()
+
+
     def import_config(self,
                       path='../../DATABASE'):
         self.config = YAML_Inputs_provider(file=self.file, path=path).i
+
 
     def build_simple(self):
         # build a simplified version, i.e. a smooth rectangular panel that
@@ -606,29 +615,106 @@ class Diffuser:
 
         self.first_lenticular_sheet = pyV.PolyData(sheet_vertices, sheet_meshes)
         self.first_lenticular_sheet.rotate_y(self.tilt, inplace=True)
-        self.first_lenticular_sheet.rotate_z(self.azimut, inplace=True)
+        self.first_lenticular_sheet.rotate_z(self.azimuth, inplace=True)
 
         print('Done: building the lenticular sheet.') # TODO use PASE logger for this
 
 
     def build(self):
-        #TODO build a slide of the diffuser
+        #TODO Build a more realistif diffuser
 
-        # 1st a cylinder for the lens part
+        # build a slide of the diffuser
+
+        ## 1st a cylinder for the lens part
         cylinder = pyV.Cylinder(center=[1, 2, 3],
                                 direction=[1, 1, 1],
                                 radius=1,
                                 height=2)
 
-        # Then a rectangular cuboid for the bottom part
+        ## Then a rectangular cuboid for the bottom part
 
-        # finally glyph that as many times as necessary to build the whole diffuser
+        ## finally glyph that as many times as necessary to build the whole diffuser
+
         pass
 
-    def translate(self):
+
+    def translate(self): #TODO remove this, it is not robust
         self.first_lenticular_sheet.translate((0, 0, 2), inplace=True)
 
-    def show(self, lgd_title=None):
+
+    def get_diffuser_normal_vect(self):
+        # TODO check direction of normal (towards ground vs toward sky)
+        return np.array(self.first_lenticular_sheet.face_normals[0])
+
+
+    def get_diff_axis_vect(self):
+        if self.diff_axis == 'X':
+            d = np.array([1, 0, 0])
+        elif self.diff_axis == 'Y':
+            d = np.array([0, 1, 0])
+
+        tilt_rad = np.deg2rad(self.tilt)
+        azimuth_rad = np.deg2rad(self.azimuth)
+        r_tilt = R.from_rotvec(tilt_rad * np.array([0, 1, 0]))
+        r_azimuth = R.from_rotvec(azimuth_rad * np.array([0, 0, 1]))
+
+        d = r_tilt.apply(d)
+        d = r_azimuth.apply(d)
+
+        return d
+
+
+    def set_angular_resolution(self, n_thetas):
+        # diffuse from -viewing angle to + viewing angle
+        thetas = np.deg2rad(np.linspace(-self.config['viewing angle'],
+                             self.config['viewing angle'], n_thetas))  # [rad]
+
+        dtheta = thetas[1] - thetas[0]  # [rad]
+
+        return thetas, dtheta
+
+
+    def get_incident_light_normal_component(self, incident_ray=np.array([0,0,-1])):
+        # TODO - BLOCKING adapt to accept n incident_rays as input
+        incident_light_normal_component = self.diffuser_normal_vect * (np.dot(self.diffuser_normal_vect, incident_ray))
+        return incident_light_normal_component
+
+
+    def spread_rays(self, incident_light_normal_component, thetas):
+
+        r_spread = R.from_rotvec(np.tile(thetas, (3,1)).T * np.tile(self.diffuser_axis_vect, (len(thetas), 1)))
+        spread_out_rays = r_spread.apply(incident_light_normal_component)
+
+        return spread_out_rays
+
+
+    def physical_diffusion_distribution_function(self, rays, theta, type='linear'):
+        #TODO check type of theta input. It should be int, float, or array
+        spread_rays = self.spread_rays(rays, theta)
+
+        if type == 'linear':
+            I = np.array([0, 1, 0])  # [-] relative intensity
+            thetas = np.array([-np.pi/2, 0, np.pi/2])  # [°] output angle
+
+            # create a function .. interp ?
+            f = interpolate.interp1d(thetas, I)
+
+        #TODO implement more sophisticated distributions
+
+        diffused_rays = np.tile(f(theta), (3, 1)).T * spread_rays
+        return diffused_rays
+
+
+    def diffuse_incoming_light(self, incident_ray=np.array([0,0,-1])):
+        incident_light_normal_component = self.get_incident_light_normal_component(incident_ray)
+
+        thetas, dtheta = self.set_angular_resolution(n_thetas=9)
+
+        diffused_rays = self.physical_diffusion_distribution_function(incident_light_normal_component, thetas)
+
+        return diffused_rays
+
+    def show(self, mesh=None, label=None, lgd_title=None):
 
         labels = dict(zlabel='Z (ZENITH)', xlabel='X (EAST)',
                       ylabel='Y (NORTH)')
@@ -636,6 +722,13 @@ class Diffuser:
         plotter = pyV.Plotter()
 
         plotter.add_mesh(self.first_lenticular_sheet, opacity=0.5)
+
+        if mesh is not None:
+            if label is not None:
+                plotter.add_mesh(mesh, label=label)
+                plotter.add_legend(bcolor=None, face=None)
+            else:
+                plotter.add_mesh(mesh)
 
         # Add ground for reference
         ground = np.array([[-100, 100, 0],
@@ -658,6 +751,49 @@ class Diffuser:
         plotter.show()
 
 
+    def show_diffused_rays(self, incident_ray, diffused_rays, mesh=None, label=None, lgd_title=None):
+
+        labels = dict(zlabel='Z (ZENITH)', xlabel='X (EAST)',
+                      ylabel='Y (NORTH)')
+
+        plotter = pyV.Plotter()
+
+        plotter.add_mesh(self.first_lenticular_sheet, opacity=0.5)
+
+        mesh = pyV.PolyData()
+
+        pointa = (0,0,2)
+
+        for diffused_ray in diffused_rays:
+            mesh += pyV.Line(pointa=pointa, pointb=pointa+diffused_ray)
+
+        plotter.add_mesh(mesh)
+
+        incident_ray_arrow_start = np.array([0, 0, 2]) - incident_ray
+        plotter.add_mesh(pyV.Arrow(start=incident_ray_arrow_start, direction=incident_ray, shaft_radius=0.01))
+
+
+
+        # Add ground for reference
+        ground = np.array([[-100, 100, 0],
+                           [100, 100, 0],
+                           [-100, -100, 0],
+                           [100, -100, 0]])
+
+        ground_m = np.hstack([[3, 0, 1, 2],
+                              [3, 1, 2, 3], ])
+
+        grnd = pyV.PolyData(ground, ground_m)
+
+        plotter.add_mesh(grnd, color='green')
+
+        plotter.add_axes(**labels)
+
+        plotter.camera.position = (30, 60, 40)
+        plotter.camera.focal_point = (0, 10, 0)
+
+        plotter.show()
+
 
 if __name__ == '__main__':
     print('Running script light.py')
@@ -671,4 +807,19 @@ if __name__ == '__main__':
     #TODO in the simulations: get tilt from PV_central config file
 
     diffuser.translate()
-    diffuser.show()
+
+    a=diffuser.get_incident_light_normal_component()
+    print('a=',a)
+
+    b = diffuser.get_diff_axis_vect()
+    print('b=',b)
+
+    normal_arrow = pyV.Arrow(start=(0,0,2), direction=a)
+    # diffuser.show(mesh=normal_arrow, label='Normal')
+
+    d_arrow = pyV.Arrow(start=(0,0,2), direction=b)
+    # diffuser.show(mesh=d_arrow, label='Diffusion axis')
+
+    incident_ray = np.array([[0, 0, -1], [0, 0.2, -1]])
+    diffused_rays = diffuser.diffuse_incoming_light(incident_ray)
+    diffuser.show_diffused_rays(incident_ray, diffused_rays)
