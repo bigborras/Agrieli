@@ -1,20 +1,29 @@
-<<<<<<< HEAD
-02:13:47   (INFO)  -  START OF THE SIMULATION
-02:13:47   (INFO)  -  Input values from Siguesol_loc.yaml have been imported successfully
-02:13:47   (INFO)  -  Input values from AV_siguesol.yaml have been imported successfully
-02:13:47   (INFO)  -  Input values from PV_module_SigueSOL.yaml have been imported successfully
-02:13:47   (INFO)  -  Get hourly weather data for year 2005 from PvGis
-02:13:47   (DEBUG)  -  Starting new HTTP connection (1): re.jrc.ec.europa.eu:80
-02:13:47   (DEBUG)  -  http://re.jrc.ec.europa.eu:80 "GET /pvgis5/seriescalc.php?lat=50.376&lon=5.677&raddatabase=PVGIS-SARAH&useHorizon=1&userHorizon=&startyear=2005&endyear=2005&components=1&outputformat=json HTTP/1.1" 302 0
-02:13:47   (DEBUG)  -  Starting new HTTPS connection (1): re.jrc.ec.europa.eu:443
-02:13:47   (DEBUG)  -  https://re.jrc.ec.europa.eu:443 "GET /pvgis5/seriescalc.php?lat=50.376&lon=5.677&raddatabase=PVGIS-SARAH&useHorizon=1&userHorizon=&startyear=2005&endyear=2005&components=1&outputformat=json HTTP/1.1" 301 None
-02:13:48   (DEBUG)  -  https://re.jrc.ec.europa.eu:443 "GET /api/seriescalc?lat=50.376&lon=5.677&raddatabase=PVGIS-SARAH&startyear=2005&endyear=2005&components=1&outputformat=json HTTP/1.1" 200 961521
-02:13:48   (INFO)  -  Computation of daily weather data for year 2005
-02:13:50   (DEBUG)  -  falling back to hashlib hashing: `pip install xxhash`for 50x faster cache checks
-02:13:50   (DEBUG)  -  Trying `CDLL(libc.so.6)`
-02:13:50   (DEBUG)  -  Library path: 'libc.so.6'
-02:13:50   (DEBUG)  -  DLL: <CDLL 'libc.so.6', handle 7fd47882f410 at 0x7fd46984eee0>
-02:13:51   (DEBUG)  -  generating face normals
-02:13:51   (DEBUG)  -  intersects_id executed in 0.5734 seconds.
-02:13:51   (DEBUG)  -  generating face normals
-02:13:52   (DEBUG)  -  intersects_id executed in 1.0766 seconds.
+08:07:38 PM  (INFO)  -  START OF THE SIMULATION
+08:07:38 PM  (INFO)  -  Input values from Siguesol_loc.yaml have been imported successfully
+08:07:38 PM  (INFO)  -  Input values from AV_siguesol.yaml have been imported successfully
+08:07:38 PM  (INFO)  -  Input values from PV_module_SigueSOL.yaml have been imported successfully
+08:07:38 PM  (INFO)  -  Get hourly weather data for year 2005 from PvGis
+08:07:38 PM  (DEBUG)  -  Starting new HTTP connection (1): re.jrc.ec.europa.eu:80
+08:07:39 PM  (DEBUG)  -  http://re.jrc.ec.europa.eu:80 "GET /pvgis5/seriescalc.php?lat=50.376&lon=5.677&raddatabase=PVGIS-SARAH&useHorizon=1&userHorizon=&startyear=2005&endyear=2005&components=1&outputformat=json HTTP/1.1" 302 0
+08:07:39 PM  (DEBUG)  -  Starting new HTTPS connection (1): re.jrc.ec.europa.eu:443
+08:07:39 PM  (DEBUG)  -  https://re.jrc.ec.europa.eu:443 "GET /pvgis5/seriescalc.php?lat=50.376&lon=5.677&raddatabase=PVGIS-SARAH&useHorizon=1&userHorizon=&startyear=2005&endyear=2005&components=1&outputformat=json HTTP/1.1" 301 None
+08:07:40 PM  (DEBUG)  -  https://re.jrc.ec.europa.eu:443 "GET /api/seriescalc?lat=50.376&lon=5.677&raddatabase=PVGIS-SARAH&startyear=2005&endyear=2005&components=1&outputformat=json HTTP/1.1" 200 961521
+08:07:41 PM  (INFO)  -  Get hourly weather data for year 2006 from PvGis
+08:07:41 PM  (DEBUG)  -  Starting new HTTP connection (1): re.jrc.ec.europa.eu:80
+08:07:41 PM  (DEBUG)  -  http://re.jrc.ec.europa.eu:80 "GET /pvgis5/seriescalc.php?lat=50.376&lon=5.677&raddatabase=PVGIS-SARAH&useHorizon=1&userHorizon=&startyear=2006&endyear=2006&components=1&outputformat=json HTTP/1.1" 302 0
+08:07:41 PM  (DEBUG)  -  Starting new HTTPS connection (1): re.jrc.ec.europa.eu:443
+08:07:41 PM  (DEBUG)  -  https://re.jrc.ec.europa.eu:443 "GET /pvgis5/seriescalc.php?lat=50.376&lon=5.677&raddatabase=PVGIS-SARAH&useHorizon=1&userHorizon=&startyear=2006&endyear=2006&components=1&outputformat=json HTTP/1.1" 301 None
+08:07:42 PM  (DEBUG)  -  https://re.jrc.ec.europa.eu:443 "GET /api/seriescalc?lat=50.376&lon=5.677&raddatabase=PVGIS-SARAH&startyear=2006&endyear=2006&components=1&outputformat=json HTTP/1.1" 200 961820
+08:07:43 PM  (INFO)  -  Computation of daily weather data for year 2005
+08:07:43 PM  (INFO)  -  Computation of daily weather data for year 2006
+08:07:58 PM  (DEBUG)  -  falling back to hashlib hashing: `pip install xxhash`for 50x faster cache checks
+08:07:58 PM  (DEBUG)  -  Trying `CDLL(libc.so.6)`
+08:07:58 PM  (DEBUG)  -  Library path: 'libc.so.6'
+08:07:58 PM  (DEBUG)  -  DLL: <CDLL 'libc.so.6', handle 7f5979de9410 at 0x7f58ff003c70>
+08:07:58 PM  (DEBUG)  -  generating face normals
+08:07:59 PM  (DEBUG)  -  intersects_id executed in 0.9233 seconds.
+08:07:59 PM  (DEBUG)  -  generating face normals
+08:08:01 PM  (DEBUG)  -  intersects_id executed in 1.7316 seconds.
+08:08:07 PM  (INFO)  -  Input values from CROPS/SIMPLE/crop_init.yaml have been imported successfully
+08:08:07 PM  (INFO)  -  Input values from CROPS/SIMPLE/soil_init.yaml have been imported successfully
+08:09:00 PM  (DEBUG)  -  handle_close[bcad69e245cd11eeb34b18568057e8d8]({'header': {'msg_id': '2bacbce3-83f02a03bc1a3dac7c3d0682_9095_27', 'msg_type': 'comm_close', 'username': 'roxane', 'session': '2bacbce3-83f02a03bc1a3dac7c3d0682', 'date': datetime.datetime(2023, 8, 28, 18, 9, 0, 984807, tzinfo=tzutc()), 'version': '5.3'}, 'msg_id': '2bacbce3-83f02a03bc1a3dac7c3d0682_9095_27', 'msg_type': 'comm_close', 'parent_header': {}, 'metadata': {}, 'content': {'comm_id': 'bcad69e245cd11eeb34b18568057e8d8', 'data': {}}, 'buffers': []})
