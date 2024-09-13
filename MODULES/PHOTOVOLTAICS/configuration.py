@@ -7,6 +7,7 @@
 
 import pyvista as pyV
 import numpy as np
+import pandas as pd
 
 class MultiBlock_PASE(pyV.MultiBlock):
     '''
@@ -72,12 +73,265 @@ class MultiBlock_PASE(pyV.MultiBlock):
             if self.get_block_name(i) in flag:
                 multi.append(self[i], self.get_block_name(i))
         return multi
+    
+class PASE_PolyData(pyV.PolyData):
+    
+    def __init__(self):
+        pass
+    
+class PV_Configuration_3D(pyV.MultiBlock):
+    
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.ObjectID = 0
+        self.init_dataframe()
+        self.CentralID = 0
+        
+    def create_regular_central(self,PV_i):
+       '''
+        
 
-class PV_Configuration_3D:
+        Parameters
+        ----------
+        PV_i : TYPE
+            DESCRIPTION.
+
+        Returns
+        -------
+        None.
+
+        '''
+       PV_i = self.get_dict_default_parameters(PV_i)
+       
+       panel_dimX = PV_i['PanelDimensionX']
+       panel_dimY = PV_i['PanelDimensionY']
+       panel_thickness = PV_i['PanelThickness']
+       repet_dist_panelsX = PV_i['RepetitionDistanceOfPanelsX']
+       repet_dist_panelsY = PV_i['RepetitionDistanceOfPanelsY']
+       n_panelsX = PV_i['NumberOfPanelsX']
+       n_panelsY = PV_i['NumberOfPanelsY']
+       repet_dist_blockX = PV_i['RepetitionDistanceOfPVBlocksX']
+       repet_dist_blockY = PV_i['RepetitionDistanceOfPVBlocksY']
+       n_blocksX = PV_i['NumberOfPVBlocksX']
+       n_blocksY = PV_i['NumberOfPVBlocksY']
+       height = PV_i['Height']
+       azimut = PV_i['CentralAzimut']
+       tilt = PV_i['TiltY']
+       GCR_x = (PV_i['PanelDimensionX']*PV_i['NumberOfPanelsX']/
+                     PV_i['RepetitionDistanceOfPVBlocksX'])
+       
+       two_facets_rel_position = PV_i['TwoFacetsRelativePosition']
+       #Set default parameters in the dict, this avoid error of missing key
+       if panel_thickness is True:
+           self.first_panel = self.create_first_panel_3D(panel_dimX, panel_dimY, PV_i["PanelDimensionZ"])
+       else:
+           self.first_panel = self.create_first_panel(panel_dimX, panel_dimY,PV_i["PanelDimensionZ"]/2)
+       
+       dfDict = {}
+       blockC = []
+       for Block_X in range(0,n_blocksX):
+           for Block_Y in range(0,n_blocksY):
+               for Module_X in range(0,n_panelsX):
+                 for Module_Y in range(0,n_panelsY):
+                     offsetX = (Block_X*repet_dist_blockX + Module_X * repet_dist_panelsX) - ((n_blocksX-1)*repet_dist_blockX  + (n_panelsX-1)*repet_dist_panelsX)/2
+                     offsetY = Block_Y*repet_dist_blockY + Module_Y * repet_dist_panelsY - ((n_blocksY-1)*repet_dist_blockY  + (n_panelsY-1)*repet_dist_panelsY)/2
+                     offsetZ = height
+                     blockCenter = np.array([Block_X*repet_dist_blockX  + repet_dist_panelsX*n_panelsX/2 - ((n_blocksX-1)*repet_dist_blockX  + (n_panelsX)*repet_dist_panelsX)/2, 
+                                             Block_Y*repet_dist_blockY  + repet_dist_panelsY*n_panelsY/2 - ((n_blocksY-1)*repet_dist_blockY  + (n_panelsY)*repet_dist_panelsY)/2
+                                             ,height])
+                     # print(blockCenter)
+                     centralCenter = np.array([0,0,0])
+                     panel = self.first_panel.copy().translate([offsetX,offsetY,offsetZ]).rotate_y(tilt,blockCenter).rotate_z(-azimut,centralCenter)
+                     self.append(panel,name=str(self.ObjectID))
+                     dfDict[self.ObjectID] = {"Central":self.CentralID,"Block_X":Block_X,"Block_Y":Block_Y,"Module_X":Module_X,"Module_Y":Module_Y,"Type":"PV","Center":panel.center,
+                                       "Bounds":panel.bounds,"Area":panel.area,"Azimut":azimut,"Tilt":tilt}
+                     self.ObjectID += 1
+                     
+       self.df = pd.concat([self.df,pd.DataFrame.from_dict(dfDict,orient="index")])
+       self.CentralID += 1
+       return None
+  
+    def get_polydata_by_central(self,CentralID):
+        index = self.df.loc[self.df["Central"].isin(CentralID)].index
+        temp = pyV.PolyData()
+        for i in index:
+            temp += self[i]
+        return temp
+    
+    
+    def get_polydata_by_property(self,PropertyDict):
+        """
+
+        Parameters
+        ----------
+        PropertyDict : dictionnary
+            dictionnary with the property as key and the ID as list of values
+            e.g. PropertyDict={'Central':[0,1],'Block_X':[1,3]}.
+
+        Returns
+        -------
+        temp : pyvista.PolyData
+            PolyData created using the elements correspond the propertydict.
+
+        """
+        temp = pyV.PolyData()
+        for Prop in PropertyDict:
+            index = self.df.loc[self.df[Prop].isin(list(PropertyDict[Prop]))].index
+            for i in index:
+                temp += self[i]
+        return temp
+    
+        
+    
+    def get_dict_default_parameters(self, PV_i):
+        
+        keys = list(PV_i.keys())
+        if not("PanelDimensionZ" in keys):
+            PV_i["PanelDimensionZ"] = 0.1
+        if not("MeshConfig" in keys):
+            PV_i["MeshConfig"] = False
+        return PV_i   
+    def init_dataframe(self):
+        '''
+        
+
+        Returns
+        -------
+        None.
+
+        '''
+        self.df = pd.DataFrame(columns=['Central','Block_X', 'Block_Y', 'Module_X', 'Module_Y', 'Type', 'Center',
+               'Bounds','Area'])
+       #Set default parameters in the dict, this avoid error of missing key
+    def get_dict_default_parameters(self, PV_i):
+        
+        keys = list(PV_i.keys())
+        if not("PanelDimensionZ" in keys):
+            PV_i["PanelDimensionZ"] = 0.1
+        if not("MeshConfig" in keys):
+            PV_i["MeshConfig"] = False
+        return PV_i
+      
+    def create_first_panel(self, panel_dimX, panel_dimY,z_level = 0):
+        '''
+        Parameters
+        ----------
+        panel_dimX : int
+            DESCRIPTION.
+        panel_dimY : int
+            DESCRIPTION.
+        z_level : int, optional
+            DESCRIPTION. The default is 0.
+
+        Returns
+        -------
+        first_panel : pyvista.PolyData
+            DESCRIPTION.
+
+        '''
+        first_panel = pyV.Rectangle([[-panel_dimX/2,panel_dimY/2, z_level],[panel_dimX/2, panel_dimY/2, z_level],[-panel_dimX/2, -panel_dimY/2, z_level]]).triangulate()
+        return first_panel  
+    
+    def create_first_panel_3D(self, panel_dimX, panel_dimY,panel_dimZ):
+                 
+         first_panel_vertices = np.array([
+                                          [-panel_dimX/2, panel_dimY/2, panel_dimZ/2],
+                                          [panel_dimX/2, panel_dimY/2, panel_dimZ/2],
+                                          [-panel_dimX/2, -panel_dimY/2, panel_dimZ/2],
+                                          [panel_dimX/2, -panel_dimY/2, panel_dimZ/2],
+                                          
+                                          [-panel_dimX/2, panel_dimY/2, -panel_dimZ/2],
+                                          [panel_dimX/2, panel_dimY/2, -panel_dimZ/2],
+                                          [-panel_dimX/2, -panel_dimY/2, -panel_dimZ/2],
+                                          [panel_dimX/2, -panel_dimY/2, -panel_dimZ/2],
+
+                                          ])
+         
+         first_panel_meshes = np.hstack([
+                                         [3, 0, 1, 2],    # first triangular mesh
+                                         [3, 1, 2, 3],
+                                         [3, 4, 5, 6],    
+                                         [3, 5, 6, 7],
+                                         [3, 1, 3, 7],    
+                                         [3, 1, 5, 7],
+                                         [3, 0, 2, 6],
+                                         [3, 0, 4, 6],
+                                         [3, 2, 3, 7],
+                                         [3, 2, 6, 7],
+                                         [3, 0, 1, 5],
+                                         [3, 0, 4, 5]
+                                         ])  # second triangular mesh
+         
+         first_panel = pyV.PolyData(first_panel_vertices, first_panel_meshes)
+         
+         return first_panel
+
+    def get_tiltY_along_time(self, sun_vect, azimut, GCR_x):
+                    
+        sun_vect_central_coord = self.get_sun_vect_in_central_coord(sun_vect, azimut)
+        true_tracking_angle = self.get_true_tracking_angle(sun_vect_central_coord)
+        backT_corr_angle = self.get_backT_corr_angle(true_tracking_angle, GCR_x)
+        tiltY_corrected = self.get_corrected_tracking_angle(true_tracking_angle,
+                                                             backT_corr_angle)
+        tiltY_limited = self.get_limitated_angle(tiltY_corrected)
+        self.tiltY_along_time = tiltY_limited*180/np.pi
+        
+    def get_sun_vect_in_central_coord(self, sun_vect, azimut):
+        # Do not take into account the slope of the area and the slope of the 
+        # rotation axis (see the previous framework to complete)
+        sun_vect_CC = np.zeros((len(sun_vect[:,0]),3))
+            
+        sun_vect_CC[:,0] = sun_vect[:,0]*np.cos(azimut)\
+            - sun_vect[:,1]*np.sin(azimut)                                               
+                                                     
+        sun_vect_CC[:,1] = sun_vect[:,0]*np.sin(azimut)\
+            + sun_vect[:,1]*np.cos(azimut)
+                                                       
+        sun_vect_CC[:,2] = sun_vect[:,2]
+        
+        return sun_vect_CC
+    
+    
+    def get_true_tracking_angle(self, sun_v_central_coord):
+                    
+        true_tracking_angle = np.arctan2(sun_v_central_coord[:,0],
+                                         sun_v_central_coord[:,2])
+            
+        return true_tracking_angle
+        
+    def get_backT_corr_angle(self, true_angle, GCR_x):
+        
+        value = np.abs(np.cos(true_angle)/GCR_x)  
+           
+        backT_corr_angle = np.zeros((len(true_angle)))
+        backT_corr_angle[value>=1] = 0
+        backT_corr_angle[value<1] = (-np.sign(true_angle[value<1])
+                                     *np.arccos((np.abs(np.cos(true_angle[value<1])))/
+                                                         GCR_x))
+            
+        return backT_corr_angle
+    
+    def get_corrected_tracking_angle(self, true_T_angle, backT_corr_angle):
+            
+        corrected_tiltY = true_T_angle + backT_corr_angle
+                    
+        return corrected_tiltY
+    
+    def get_limitated_angle(self, tiltY):
+       
+        ind = np.where(tiltY>np.pi/3)
+        tiltY[ind] = np.pi/3
+        ind = np.where(tiltY<-np.pi/3)
+        tiltY[ind] = -np.pi/3
+               
+        return tiltY
+
+        
+class PV_Configuration_3D_leg:
     
     def __init__(self, PV_i, sun_vector, visualization=False):
         
-        PV_i = self.get_dict_default_parameters(PV_i)
+        # PV_i = self.get_dict_default_parameters(PV_i)
         
         panel_dimX = PV_i['PanelDimensionX']
         panel_dimY = PV_i['PanelDimensionY']
@@ -353,3 +607,68 @@ class PV_Configuration_3D:
         return tiltY
         
         
+
+
+# PV_i = {}
+# PV_i['PanelDimensionX'] = 1
+# PV_i['PanelDimensionY'] = 2
+# PV_i['PanelThickness'] = 0.5
+# PV_i['RepetitionDistanceOfPanelsX'] = 3
+# PV_i['RepetitionDistanceOfPanelsY'] = 3
+# PV_i['NumberOfPanelsX'] = 5
+# PV_i['NumberOfPanelsY'] = 5
+# PV_i['RepetitionDistanceOfPVBlocksX'] = 50
+# PV_i['RepetitionDistanceOfPVBlocksY'] = 50
+# PV_i['NumberOfPVBlocksX'] = 3
+# PV_i['NumberOfPVBlocksY'] = 3
+# PV_i['Height'] = 2
+# PV_i['CentralAzimut'] = 0
+# PV_i['TiltY'] = 30
+
+
+# PV_i['TwoFacetsRelativePosition'] = 0
+# PV_i['RotationAxisNumber'] = 0
+
+# A = PV_Configuration_3D()
+# A.create_regular_central(PV_i)
+# PV_i["Height"] = 10
+# PV_i["CentralAzimut"] = 50
+# A.create_regular_central(PV_i)
+# APD0 = A.get_polydata_by_central([0])
+# APD1 = A.get_polydata_by_central([1])
+
+# APD0.plot()
+# APD1.plot()
+
+# Adf = A.df
+# AAdf = A.df
+# B = PV_Configuration_3D_leg(PV_i,[])
+
+# # test = pyV.MultiBlock()
+# # for a in A:
+# #     test.append(a)
+    
+# # testB = pyV.MultiBlock()   
+# # for b in B.PV_central_MB:
+# #     testB.append(b)
+
+# # #assert(test==testB)
+# # p = pyV.Plotter()
+# # p.add_mesh(test,color="green")
+# # # p.add_mesh(testB,color="red")
+# # p.show_grid()
+# # p.show()
+
+# Block_X_U = A.df["Block_X"].unique()
+# Block_Y_U = A.df["Block_Y"].unique()
+# import pvlib
+# import numpy as np
+# apparent_zenith = np.array([[30.3,50.4,86.5],[30.3,50.4,86.5],[30.3,50.4,86.5]])
+# apparent_azimuth = np.array([[30.3,50.4,86.5],[30.3,50.4,86.5],[30.3,50.4,86.5]])
+
+# df = pvlib.tracking.singleaxis(apparent_zenith[0,:],apparent_azimuth[0,:], axis_tilt=0, axis_azimuth=0, max_angle=90, backtrack=True, gcr=0.8, cross_axis_tilt=0)
+# A.get_tiltY_along_time( apparent_zenith, apparent_azimuth[0,:], GCR_x=.8)
+# AAAA = A.tiltY_along_time
+# for Block_X in Block_X_U:
+#     for Block_Y in Block_Y_U:
+#         subDf = A.df.query("Block_X == " + str(Block_X) + "& Block_Y == " + str(Block_Y))

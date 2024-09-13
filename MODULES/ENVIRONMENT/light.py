@@ -11,6 +11,7 @@ import pyvista as pyV
 import pvlib.solarposition as pvlibSP
 import matplotlib.pyplot as plt
 import os
+import pvlib.irradiance as pvlibI
 
 
 
@@ -394,6 +395,7 @@ class Ray_casting_scene:
         else:
             self.diff_map = self.diffuse_map(self.geometry, n_small_suns)
             self.dir_map = self.direct_map(sun_P, self.geometry)
+#            self.diffusers_map = self.diffusers_map(sun_P, self.geometry)
 
     def self_intercept(self,SourcePoints,intercept_points,id_rays_stopped,tol = 0.01):
         """
@@ -539,7 +541,7 @@ class Ray_casting_scene:
         
         
         Parameters:
-            sun_P (int): sun positions
+            sun_P (np.array t x 3): sun positions
 
         Returns:
            direct_ID_t_map (np.array n x t):  Providing a matrix of boolean (0/1) for each source points (n) and each
@@ -572,6 +574,7 @@ class Ray_casting_scene:
         else:
             id_rays_stopped_filtred = self.self_intercept(SourcePoints,intercept_points,id_rays_stopped,tol = 0.01)
             #Computation of the shade by setting at 0 the locations where rays were intercepted
+            
             direct_1D_map[id_rays_stopped_filtred] = 0
         
         
@@ -586,6 +589,360 @@ class Ray_casting_scene:
     
         return direct_ID_t_map
     
+    def spherical_to_cartesian(self,azimuth, zenith):
+        """
+        Converts spherical coordinates to Cartesian coordinates.
+        
+        azimuth : float : azimuth angle in degrees
+        zenith : float : zenith angle in degrees
+        
+        Returns:
+        x, y, z : float : Cartesian coordinates
+        """
+        azimuth = np.radians(azimuth)
+        zenith = np.radians(zenith)
+        x = np.sin(zenith) * np.cos(azimuth)
+        y = np.sin(zenith) * np.sin(azimuth)
+        z = np.cos(zenith)
+        return x, y, z
+
+    def cartesian_to_spherical(self,x, y, z):
+        """
+        Converts Cartesian coordinates to spherical coordinates.
+        
+        x, y, z : float : Cartesian coordinates
+        
+        Returns:
+        azimuth : float : azimuth angle in degrees
+        zenith : float : zenith angle in degrees
+        """
+        h = np.sqrt(x**2 + y**2)
+        azimuth = np.degrees(np.arctan2(y, x))
+        zenith = np.degrees(np.arctan2(h, z))
+        return azimuth, zenith
+    
+    def generate_fibonacci_sphere_section(self,num_rays, initial_azimuth, initial_zenith, azimuth_range, zenith_range):
+        """
+        Generates rays equally spaced on a section of a sphere using Fibonacci lattice method.
+        
+        num_rays : int : number of rays to generate
+        initial_azimuth : np.ndarray : array of initial azimuth angles in degrees
+        initial_zenith : np.ndarray : array of initial zenith angles in degrees
+        azimuth_range : int : range of azimuth angles around the initial azimuth in degrees
+        zenith_range : int : range of zenith angles around the initial zenith in degrees
+        
+        Returns:
+        rays_cartesian : np.ndarray : array of Cartesian coordinates of the generated rays
+        """
+        rays = []
+        total_points = num_rays * 5  # Generate more points to ensure we have enough after filtering
+        phi = np.pi * (3. - np.sqrt(5.))  # golden angle in radians
+        
+        for az_init, zen_init in zip(initial_azimuth, initial_zenith):
+            section_rays = []
+            for i in range(total_points):
+                y = 1 - (i / float(total_points - 1)) * 2  # y goes from 1 to -1
+                radius = np.sqrt(1 - y * y)  # radius at y
+                
+                theta = phi * i  # golden angle increment
+                
+                x, z = np.cos(theta) * radius, np.sin(theta) * radius
+                
+                # Convert back to spherical coordinates
+                azimuth, zenith = self.cartesian_to_spherical(x, y, z)
+                
+                # Adjust the azimuth and zenith to be within the specified ranges
+                azimuth = az_init + (azimuth - az_init) * (azimuth_range / 360.0)
+                zenith = zen_init + (zenith - zen_init) * (zenith_range / 180.0)
+                
+                # Ensure the azimuth and zenith are within the desired range
+                if abs(np.arctan2(np.sin(azimuth - az_init),np.cos(azimuth - az_init))) <= azimuth_range / 2 and abs(np.arctan2(np.sin(zenith - zen_init),np.cos(zenith - zen_init)))<= zenith_range / 2:
+                    ray_cartesian = self.spherical_to_cartesian(azimuth, zenith)
+                    section_rays.append(ray_cartesian)
+            
+            # If there are more points than needed, randomly select num_rays from section_rays
+            if len(section_rays) > num_rays:
+                section_rays = np.array(section_rays)
+                indices = np.random.choice(len(section_rays), num_rays, replace=False)
+                section_rays = section_rays[indices]
+            
+            rays.append(section_rays)
+        
+        return np.vstack(rays)
+   
+    
+    def evenlighting_vec(self,omega, psit, num_points):
+        """
+      Compute the Cartesian coordinates in the celestial sphere of the points discretizing the light diffused by the diffuser.
+
+      Parameters:
+          psi (degrees) : Diffusion angle of the diffuser 
+          angle (array) : Solar incident angles in degrees
+          num_points (degrees) : Number of points for the discretization of the diffused shape
+          
+      Returns:
+          discretized_coordinates (array) : List of coordinates of the points discretizing the diffused shape
+      """
+        #psit = psit
+        betat = np.linspace(-omega,omega,num_points) 
+        
+        beta = np.tile(betat,len(psit)).reshape([len(psit),num_points]) 
+        psiv = np.repeat(psit,num_points).reshape([len(psit),num_points])
+        # discretized_coordinates = np.empty(len(angle), dtype=object)
+        # calculated_angles = {} #Stocker angles pour éviter réitération calcul
+        # num_angle = len(angle)
+
+        gamma = np.pi/2 - psiv 
+        
+        #return gamma,beta
+        x_cart = np.sin(gamma) * np.cos(beta)
+        y_cart = np.sin(gamma) * np.sin(beta)
+        z_cart = np.cos(gamma)
+        #angles_rad = np.deg2rad(angle).to_numpy()
+        
+        
+        
+        # Create the coordinates array
+        coordinates = np.stack((x_cart, y_cart, z_cart), axis=2)
+        centercoord = np.stack([np.sin(gamma),np.zeros(gamma.shape),np.cos(gamma)], axis=2)
+        # Convert to list of lists of tuples for each angle
+       # discretized_coordinates = [list(map(tuple, coord)) for coord in coordinates]
+     
+        #discretized_coordinates_ = [elem if mask else [] for elem, mask in zip(discretized_coordinates, mask)]
+
+        return coordinates,centercoord
+    
+    def evenlighting_vec_org(self,alpha, angle, num_points):
+        """
+      Compute the Cartesian coordinates in the celestial sphere of the points discretizing the light diffused by the diffuser.
+
+      Parameters:
+          alpha (degrees) : Diffusion angle of the diffuser 
+          angle (array) : Solar incident angles in degrees
+          num_points (degrees) : Number of points for the discretization of the diffused shape
+          
+      Returns:
+          discretized_coordinates (array) : List of coordinates of the points discretizing the diffused shape
+      """
+        alpha = np.deg2rad(alpha)
+        x1 = np.linspace(0, alpha, round(num_points/2))[1:]  # Exclude the (0,0) which is duplicated
+        x2 = np.linspace(-alpha, 0, round(num_points/2))
+        
+        xt = np.concatenate((x1, x2), axis=0)
+        
+        x = np.tile(xt,len(angle)).reshape([len(angle),len(xt)])
+        discretized_coordinates = np.empty(len(angle), dtype=object)
+        calculated_angles = {} #Stocker angles pour éviter réitération calcul
+        num_angle = len(angle)
+        betat = np.deg2rad(angle)
+        y1 = np.outer(np.tan(betat), x1)
+        y2 = np.outer(np.tan(betat),-x2) 
+        yt = np.concatenate((y1, y2),axis = 1)
+
+        x_cart = np.sin(x) * np.cos(yt)
+        y_cart = np.sin(x) * np.sin(yt)
+        z_cart = np.cos(x)
+        angles_rad = np.deg2rad(angle).to_numpy()
+        
+        
+        
+        # Create the coordinates array
+        coordinates = np.stack((x_cart, y_cart, z_cart), axis=2)
+
+        # Convert to list of lists of tuples for each angle
+        discretized_coordinates = [list(map(tuple, coord)) for coord in coordinates]
+        mask = angle <= 90
+        #discretized_coordinates_ = [elem if mask else [] for elem, mask in zip(discretized_coordinates, mask)]
+
+        return coordinates,mask
+    # def solar_incidence(surface_tilt, surface_azimut, SP):
+    #     """
+    #     Compute the angle of incidence for each solar position on an inclined and oriented surface.
+        
+    #     Parameters :
+    #         surface_tilt (degrees) : Tilt of the studied surface
+    #         surface_azimut (degrees) : Azimuth of the tilted surface
+            
+    #     Returns : 
+    #         angle (array) : Table of incidence angles for each solar position on the studied tilted and oriented surface 
+            
+    #     """
+        
+    #     angle = np.zeros(len(SP['zenith']))
+    #     for i in range(len(angle)):
+    #         angle[i] = round(pvlibI.aoi(surface_tilt, surface_azimut, SP['zenith'][i], SP['azimuth'][i]))
+    #     return angle
+    
+    def muliraytrace(self,geometry, SourcePoints,TargetPoints,first_point,retry):
+        threshold = 100000000
+        nPoints = len(geometry.points)
+        nRay = len(SourcePoints)
+        nPointsXnRay = nPoints*nRay
+        print("Large Case multiraytrace is called " + str(int(np.ceil(nPointsXnRay/threshold))) + " times")
+        if nPointsXnRay > threshold:
+            for i in range(int(np.ceil(nPointsXnRay/threshold))):
+                if i == 0:
+                    intercept_points,id_rays_stopped,__ = geometry.multi_ray_trace(SourcePoints[:threshold],
+                                                                 TargetPoints[:threshold],
+                                                                 first_point=first_point,
+                                                                 retry=retry)
+                elif i == int(np.ceil(nPointsXnRay/threshold)):
+                    temp0,temp,__ = geometry.multi_ray_trace(SourcePoints[threshold*i:],
+                                                                 TargetPoints[threshold*i:],
+                                                                 first_point=first_point,
+                                                                 retry=retry)
+                    temp = temp + (i*threshold)
+                    id_rays_stopped = np.hstack((id_rays_stopped,temp)) 
+                    intercept_points = np.vstack((intercept_points,temp0))
+                else:
+                    temp0,temp,__ = geometry.multi_ray_trace(SourcePoints[threshold*i:threshold*(i+1)],
+                                                                 TargetPoints[threshold*i:threshold*(i+1)],
+                                                                 first_point=first_point,
+                                                                 retry=retry)
+                    temp = temp + (i*threshold)
+                    id_rays_stopped = np.hstack((id_rays_stopped,temp)) 
+                    intercept_points = np.vstack([intercept_points,temp0]) 
+
+        else:
+            intercept_points,id_rays_stopped,__ = geometry.multi_ray_trace(SourcePoints,
+                                                         TargetPoints,
+                                                         first_point=True,
+                                                         retry=False)
+        
+        return intercept_points,id_rays_stopped, None
+    
+    def diffusers_map(self, sun_P, geometry):
+        """
+        Public method, compute the direct light at the point sources defined in the input mesh for
+         the positions provide in the sun_P input.
+         The method uses the mesh and the geometry set at the initialization of the instance
+        
+        
+        Parameters:
+            sun_P (np.array t x 3): sun positions
+
+        Returns:
+           direct_ID_t_map (np.array n x t):  Providing a matrix of boolean (0/1) for each source points (n) and each
+                                           sun positions (t). If the point does not directly see the sun a value of 0 is given.
+        """
+        
+        sun_P['zenith_rad'] = np.deg2rad(sun_P['zenith'] )
+        sun_P['azimuth_rad'] = np.deg2rad(sun_P['azimuth'] )
+        zenith = sun_P['zenith_rad'].to_numpy()
+        azimuth = sun_P['azimuth_rad'].to_numpy() 
+        sun_P['x_sun'] = np.sin(sun_P['zenith_rad']) * np.cos(sun_P['azimuth_rad'])
+        sun_P['y_sun'] = np.sin(sun_P['zenith_rad']) * np.sin(sun_P['azimuth_rad'])
+        sun_P['z_sun'] = np.cos(sun_P['zenith_rad'])
+        sun_P = sun_P.reset_index()
+        # nPoints = 10
+        # coordinates,coordcenter = self.evenlighting_vec(np.deg2rad(30), zenith, nPoints)
+        # omega = np.deg2rad(30) 
+        # num_points = 10
+        # coordinates_rot = np.zeros(coordinates.shape)
+        # normal = geometry.cell_normals[0]
+        # gammaOffset = np.pi-np.arccos(normal[2])
+        
+        # for i,row in sun_P.iterrows():
+        #     betat = np.linspace(row['azimuth_rad']-omega,omega+row['azimuth_rad'],num_points)  
+        #     beta = np.tile(betat,len(zenith)).reshape([len(zenith),num_points]) 
+        #     psiv = np.repeat(zenith,num_points).reshape([len(zenith),num_points])
+        #     gamma = psiv + gammaOffset #row['zenith_rad']+
+            
+        #     #return gamma,beta
+        #     x_cart = np.sin(gamma) * np.cos(beta)
+        #     y_cart = np.sin(gamma) * np.sin(beta)
+        #     z_cart = np.cos(gamma)
+        #     coord = np.stack((x_cart, y_cart, z_cart), axis=2)
+        #     coordinates_rot[i,:,:] = coord[i,:,:]
+        
+        
+        #         # Parameters for generating points
+        nPoints = 10
+        omega = np.deg2rad(30)
+        normal = geometry.cell_normals[0]
+        gammaOffset = np.pi - np.arccos(normal[2])
+        # Create beta by generating values between (azimuth - omega) and (azimuth + omega)
+        betat = np.linspace(-omega, omega, num=nPoints)  # shape (10,)
+        
+        # Now create the full beta matrix by adding azimuth to betat for each zenith value
+        # beta needs to have shape (578, 10) to match zenith's length and number of points
+        beta = azimuth[:, np.newaxis] + betat  # shape (578, 10)
+        
+        # Create psiv (zenith values repeated across the second axis) for gamma calculation
+        psiv = zenith[:, np.newaxis]  # shape (578, 1)
+        
+        # Now create gamma with broadcasting, adding gammaOffset
+        gamma = psiv + gammaOffset  # shape (578, 1) + scalar = (578, 1)
+        gamma = np.tile(gamma, (1, nPoints))  # shape (578, 10)
+
+        # Compute x_cart, y_cart, z_cart using broadcasting
+        x_cart = np.sin(gamma) * np.cos(beta)  # shape (578, 10)
+        y_cart = np.sin(gamma) * np.sin(beta)  # shape (578, 10)
+        z_cart = np.cos(gamma)  # shape (578, 10)
+        
+        # Stack the coordinates along the third axis to form (578, 10, 3)
+        coordinates_rot = np.stack((x_cart, y_cart, z_cart), axis=2)
+      
+        
+      
+        diffusers_direct = coordinates_rot.reshape(len(sun_P)*(nPoints),3)
+       # diffusers_direct = sun_P_to_diffusers_direction(sun_P,5)
+        #Creation of the source points array (Nx3) with N = len(Source) * len(sun_positions)
+        SourcePoints = np.repeat(np.column_stack((
+                                                  self.sourcepoints[:,0],
+                                                  self.sourcepoints[:,1],
+                                                  self.sourcepoints[:,2]
+                                                 )),
+                                      len(diffusers_direct[:,0]),
+                                      axis=0)
+        
+        #Creation of the target points array (Nx3) with N = len(Source) * len(sun_positions)
+        TargetPoints = np.tile(diffusers_direct,[self.n_sourcepoints,1])
+        
+        #Computation of the ray interception of the N rays
+        #id_rays_stopped provided the index of the ray which has been intercepted
+        intercept_points, id_rays_stopped, _ = self.muliraytrace(geometry,SourcePoints,
+                                                         TargetPoints,
+                                                         first_point=True,
+                                                         retry=False)
+        
+        #Creation of the initial direct map based on the shape of sun_Positions
+        direct_1D_map = np.zeros(len(TargetPoints[:,0]), dtype=np.uint16)
+        
+        if len(intercept_points)==0:
+            pass
+        else:
+            id_rays_stopped_filtred = self.self_intercept(SourcePoints,intercept_points,id_rays_stopped,tol = 0.01)
+            #Computation of the diffuser light by setting at 1 the locations where rays were intercepted by a diffusers
+            direct_1D_map[id_rays_stopped_filtred] += 1
+            # #Computation of the shade by setting at 0 the locations where rays were intercepted
+            # SourceID = np.repeat(np.linspace(0,
+            #                                  self.n_sourcepoints-1,
+            #                                  self.n_sourcepoints),
+            #                      len(diffusers_direct[:,0]),
+            #                      axis=0)
+            # Touched = SourceID[id_rays_stopped_filtred]
+            # unique, counts = np.unique(Touched, return_counts=True)
+            
+            # #Creation of the empty matrix of sky view
+            # Diffu = np.ones(self.n_sourcepoints, dtype=np.float16)
+            
+            # #Transformation of the 1D index to 2D indexes
+            # #matrix_index = np.unravel_index(unique.astype("int"),Diffu.shape)
+            
+            # #Computation of the sky view by removing the fraction of intercepted ray at each location
+            # Diffu[unique.astype("int")] = 1 - counts/(len(diffusers_direct[:,0]))
+        
+    
+        
+        if type(self.geometry) != list:
+        #Reshape of direct map to get a ID,t map
+            direct_ID_t_map =  direct_1D_map.reshape(self.n_sourcepoints,len(sun_P),nPoints).sum(axis=2)
+                                                     #len(diffusers_direct[:,0]))
+        else:
+            direct_ID_t_map = direct_1D_map
+        self.diffusing_map = direct_ID_t_map
+        return direct_ID_t_map,coordinates_rot
        
     
     def get_daily_irradiation_map(self, SP_sampled, light_data):
@@ -604,7 +961,7 @@ class Ray_casting_scene:
         self.daily_irr_spat = {}
         self.daily_dir_irr_spat = {}
         self.daily_diff_irr_spat = {}
-        
+        self.daily_diffusing_irr_spat = {}
         
         #initialisation des différents dataframes utilisés
         #df1 contient les données lié aux positions du soleil utilisé pour les cartes d'ombrage
@@ -641,7 +998,8 @@ class Ray_casting_scene:
             dfWeatherMerged = pd.merge_asof(dfWeather,dfShade[['RefDate','doy']],on=['doy'],direction='nearest',suffixes=('_x','_y')).sort_values('second')
             irradianceMap_direct = {}
             irradianceMap_diffus = {}
-            
+            irradianceMap_diffusing = {}
+
             # Boucle sur les n jours de l'annee afin de calculer l'irradiation journaliere
             doy = dfWeatherMerged['index'].dt.dayofyear.unique()
             doy.sort()
@@ -658,6 +1016,8 @@ class Ray_casting_scene:
 
                 #Calcul de l'irradiation directe et diffuse dans ce jour et injection de la donnee dans le dictionnaire lie
                 irradianceMap_direct[day] = np.sum(self.dir_map[:,list(df_subShade.index)] * df_subShade_merged['BHI'].to_numpy(),axis=1)*10**-6*60*60/n
+                irradianceMap_diffusing[day] = np.sum(self.diffusing_map[:,list(df_subShade.index)] * df_subShade_merged['BHI'].to_numpy(),axis=1)*10**-6*60*60/n
+
                 if type(self.geometry) != list:
                     irradianceMap_diffus[day] = np.sum(df_subShade_merged['DHI'].to_numpy())*self.diff_map*10**-6*60*60/n
                 else:
@@ -665,9 +1025,10 @@ class Ray_casting_scene:
                     irradianceMap_diffus[day] = np.sum(df_subShade_merged['DHI'].to_numpy()*self.diff_map[:,list(df_subShade.index)], axis=1)*10**-6*60*60/n
             
             #Conversion des dictionnaires en matrice numpy et ajout dans l attribut ad-hoc
-            self.daily_irr_spat[year] = pd.DataFrame.from_dict(irradianceMap_diffus).to_numpy()    + pd.DataFrame.from_dict(irradianceMap_direct).to_numpy() 
+            self.daily_irr_spat[year] = pd.DataFrame.from_dict(irradianceMap_diffus).to_numpy()    + pd.DataFrame.from_dict(irradianceMap_direct).to_numpy()  + pd.DataFrame.from_dict(irradianceMap_diffusing).to_numpy()
             self.daily_dir_irr_spat[year] = pd.DataFrame.from_dict(irradianceMap_direct).to_numpy()    
             self.daily_diff_irr_spat[year] = pd.DataFrame.from_dict(irradianceMap_diffus).to_numpy()     
+            self.daily_diffusing_irr_spat[year] = pd.DataFrame.from_dict(irradianceMap_diffusing).to_numpy()     
 
     
 
