@@ -862,25 +862,25 @@ class Ray_casting_scene:
         normal = geometry.cell_normals[0]
         gammaOffset = np.pi - np.arccos(normal[2])
         # Create beta by generating values between (azimuth - omega) and (azimuth + omega)
-        betat = np.linspace(-omega, omega, num=nPoints)  # shape (10,)
+        betat = np.linspace(-omega, omega, num=nPoints)  # shape (NPoints,)
         
         # Now create the full beta matrix by adding azimuth to betat for each zenith value
-        # beta needs to have shape (578, 10) to match zenith's length and number of points
-        beta = azimuth[:, np.newaxis] + betat  # shape (578, 10)
+        # beta needs to have shape (T, NPoints) to match zenith's length and number of points
+        beta = azimuth[:, np.newaxis] + betat  # shape (T, NPoints)
         
         # Create psiv (zenith values repeated across the second axis) for gamma calculation
-        psiv = zenith[:, np.newaxis]  # shape (578, 1)
+        psiv = zenith[:, np.newaxis]  # shape (T, 1)
         
         # Now create gamma with broadcasting, adding gammaOffset
-        gamma = psiv + gammaOffset  # shape (578, 1) + scalar = (578, 1)
-        gamma = np.tile(gamma, (1, nPoints))  # shape (578, 10)
+        gamma = psiv + gammaOffset  # shape (T, 1) + scalar = (T, 1)
+        gamma = np.tile(gamma, (1, nPoints))  # shape (T, NPoints)
 
         # Compute x_cart, y_cart, z_cart using broadcasting
-        x_cart = np.sin(gamma) * np.cos(beta)  # shape (578, 10)
-        y_cart = np.sin(gamma) * np.sin(beta)  # shape (578, 10)
-        z_cart = np.cos(gamma)  # shape (578, 10)
+        x_cart = np.sin(gamma) * np.cos(beta)  # shape (T, NPoints)
+        y_cart = np.sin(gamma) * np.sin(beta)  # shape (T, NPoints)
+        z_cart = np.cos(gamma)  # shape (T, NPoints)
         
-        # Stack the coordinates along the third axis to form (578, 10, 3)
+        # Stack the coordinates along the third axis to form (T, NPoints, 3)
         coordinates_rot = np.stack((x_cart, y_cart, z_cart), axis=2)
       
         
