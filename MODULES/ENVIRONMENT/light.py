@@ -857,10 +857,11 @@ class Ray_casting_scene:
         
         
         #         # Parameters for generating points
-        nPoints = 10
-        omega = np.deg2rad(30)
-        normal = geometry.cell_normals[0]
-        gammaOffset = np.pi - np.arccos(normal[2])
+        nPoints = 10                      #Nombre de points
+        omega = np.deg2rad(30)            #Angle d'ouverture
+        normal = geometry.cell_normals[0] #Normal des diffuseurs (constante)
+        
+        gammaOffset = np.pi - np.arccos(normal[2]) 
         # Create beta by generating values between (azimuth - omega) and (azimuth + omega)
         betat = np.linspace(-omega, omega, num=nPoints)  # shape (NPoints,)
         
