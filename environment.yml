@@ -726,3 +726,29 @@ dependencies:
   - zstandard=0.19.0=py310h151724a_2
   - zstd=1.5.2=h829000d_7
 prefix: /Users/nicolasdecock/mambaforge
+name: base
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - conda==23.3.1
+  - conda-libmamba-solver==23.3.0
+  - mamba==1.4.2
+  - pip
+  - numpy
+  - spyder
+  - pandas
+  - ca-certificates
+  - certifi
+  - openssl
+  - vtk
+  - trimesh
+  - rtree
+  - pyembree
+  - windrose
+  - pvlib
+  - pyvista
+  - shapely
+  - geopandas
+  - seaborn
+prefix: /usr/local/Caskroom/mambaforge/base

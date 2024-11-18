@@ -185,12 +185,12 @@ DiffuserMap,coordinates = L.diffusers_map(artificial_sun, geometry_diffusers)
 #DiffuseGround = L.Get_diffuse_map_byFlag(Flags=["wheat","corn"])
 #DirectGround = L.Get_direct_map_byFlag(Flags=["crop"])
 
-plotter = pyvista.Plotter(shape=(3, 3))
+plotter = pyvista.Plotter(shape=(3, 3))   
 
 for i in range(0,9):
     labels = dict(zlabel='Z (ZENITH)', xlabel='X (EAST)', ylabel='Y (NORTH)')
     
-    plotter.subplot(i%3, i//3)
+    plotter.subplot(i%3, i//3)  
     plotter.add_text("zenith = " + str(artificial_sun['zenith'][i]) + "°", font_size=10)
     plotter.add_mesh(geometry_diffusers, color='black')
     ground = np.array([[-100, 100, 0],

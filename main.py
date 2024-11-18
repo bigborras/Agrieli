@@ -13,7 +13,7 @@ from MODULES.DATA_MANAGEMENT.yaml_inputs_provider import YAML_Inputs_provider, I
 from MODULES.DATA_MANAGEMENT.weather_data_provider import Weather_data
 from MODULES.PHOTOVOLTAICS.configuration import PV_Configuration_3D
 from MODULES.ENVIRONMENT.light import Sun_positions_sampled, Sun_positions, Light
-from MODULES.ENVIRONMENT.light import show_light_map2, Ray_casting_scene
+from MODULES.ENVIRONMENT.light import show_light_map2, Ray_casting_scene,  Lenticular_Diffuser
 from MODULES.ENVIRONMENT.mesh import Mesh
 from MODULES.PHOTOVOLTAICS.production import PV_Production
 from MODULES.CROPS.run_crop_simulations import run_crop_simu
@@ -97,7 +97,10 @@ L = Ray_casting_scene(mesh=M, geometry=scene)
 L.get_light_maps(180,Sun_positions_samp.solar_vector)
 
 geometry_diffusers = PV_1_3Dconfig.get_polydata_by_property({"Module_Y":[1,3]})
-DiffuserMap,coordinates = L.diffusers_map(Sun_positions_samp.SP, geometry_diffusers)
+# DiffuserMap,coordinates = L.diffusers_map(Sun_positions_samp.SP, geometry_diffusers)
+diffusers = Lenticular_Diffuser(azimut_diff=45, elevation_diff=15, geometry=geometry_diffusers)
+diffusers.get_light_direction(Sun_positions_samp.SP)
+DiffuserMap,coordinates = L.diffusers_map(diffusers, geometry_diffusers)
 # Integration of irradiation along days
 L.get_daily_irradiation_map(Sun_positions_samp.SP,
                             Light_instance.data)
