@@ -1,8 +1,15 @@
-10:17:20 AM  (INFO)  -  START OF THE SIMULATION
-10:17:20 AM  (INFO)  -  Input values from Siguesol_loc.yaml have been imported successfully
-10:17:20 AM  (INFO)  -  Input values from AV_siguesol.yaml have been imported successfully
-10:17:20 AM  (INFO)  -  Input values from PV_module_SigueSOL.yaml have been imported successfully
-10:17:20 AM  (INFO)  -  Computation of daily weather data for year 2021
-10:17:21 AM  (DEBUG)  -  falling back to hashlib hashing: `pip install xxhash`for 50x faster cache checks
-10:18:27 AM  (INFO)  -  Input values from CROPS/SIMPLE/crop_init.yaml have been imported successfully
-10:18:27 AM  (INFO)  -  Input values from CROPS/SIMPLE/soil_init.yaml have been imported successfully
+03:59:40 PM  (INFO)  -  START OF THE SIMULATION
+03:59:40 PM  (INFO)  -  Input values from Siguesol_loc.yaml have been imported successfully
+03:59:40 PM  (INFO)  -  Input values from AV_siguesol.yaml have been imported successfully
+03:59:40 PM  (INFO)  -  Input values from PV_module_SigueSOL.yaml have been imported successfully
+03:59:40 PM  (INFO)  -  Computation of daily weather data for year 2021
+03:59:44 PM  (DEBUG)  -  falling back to hashlib hashing: `pip install xxhash`for 50x faster cache checks
+03:59:44 PM  (DEBUG)  -  searching for scad in: C:\Gitlab\VENVS\deal-framework-agrivoltaics-pase\Scripts;C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Windows\System32\OpenSSH\;C:\Program Files\dotnet\;C:\Program Files\Git\cmd;C:\Program Files\nodejs\;C:\Program Files\Docker\Docker\resources\bin;C:\Users\simon\AppData\Local\Microsoft\WindowsApps;C:\Users\simon\AppData\Local\GitHubDesktop\bin;C:\Users\simon\AppData\Roaming\npm;C:\Users\simon\AppData\Local\Programs\Microsoft VS Code\bin;C:USers\simon\AppData\Local\Progams\Python\Python39\python.exe;C:\Program Files\OpenSCAD;C:\Program Files (x86)\OpenSCAD
+03:59:44 PM  (DEBUG)  -  searching for blender in: C:\Gitlab\VENVS\deal-framework-agrivoltaics-pase\Scripts;C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Windows\System32\OpenSSH\;C:\Program Files\dotnet\;C:\Program Files\Git\cmd;C:\Program Files\nodejs\;C:\Program Files\Docker\Docker\resources\bin;C:\Users\simon\AppData\Local\Microsoft\WindowsApps;C:\Users\simon\AppData\Local\GitHubDesktop\bin;C:\Users\simon\AppData\Roaming\npm;C:\Users\simon\AppData\Local\Programs\Microsoft VS Code\bin;C:USers\simon\AppData\Local\Progams\Python\Python39\python.exe
+03:59:44 PM  (DEBUG)  -  searching for vhacd in: C:\Gitlab\VENVS\deal-framework-agrivoltaics-pase\Scripts;C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Windows\System32\OpenSSH\;C:\Program Files\dotnet\;C:\Program Files\Git\cmd;C:\Program Files\nodejs\;C:\Program Files\Docker\Docker\resources\bin;C:\Users\simon\AppData\Local\Microsoft\WindowsApps;C:\Users\simon\AppData\Local\GitHubDesktop\bin;C:\Users\simon\AppData\Roaming\npm;C:\Users\simon\AppData\Local\Programs\Microsoft VS Code\bin;C:USers\simon\AppData\Local\Progams\Python\Python39\python.exe;C:\Program Files;C:\Program Files (x86)
+03:59:45 PM  (DEBUG)  -  intersects_id executed in 0.0299 seconds.
+03:59:45 PM  (DEBUG)  -  intersects_id executed in 0.0553 seconds.
+03:59:49 PM  (INFO)  -  Input values from CROPS/GRASSIM/crop_init_GEMBLOUX.yml have been imported successfully
+03:59:49 PM  (INFO)  -  Input values from CROPS/GRASSIM/Kc_values.yml have been imported successfully
+03:59:49 PM  (INFO)  -  Input values from CROPS/GRASSIM/PFT_composition.yml have been imported successfully
+03:59:50 PM  (INFO)  -  Input values from CROPS/GRASSIM/Management.yml have been imported successfully

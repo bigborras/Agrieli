@@ -193,7 +193,7 @@ PV_central.get_several_years_of_electricity_production(Sun_positions_complete, L
 
 ### CROP MODEL
 #Temporary lines, those 2 parameters (crop_model and option_2D) should be in SCENARIOS input files (general parameters)
-crop_model = 1 # 1 pour SIMPLE, 2 pour STICS JAVA et 3 pour GRASSIM
+crop_model = 3 # 1 pour SIMPLE, 2 pour STICS JAVA et 3 pour GRASSIM
 option_2D = 1 # 0 pour pas de spatialisation et 1 pour une spatialisation du modèle de culture
 Soil_plot, Crop_plot = run_crop_simu(crop_model, option_2D, WD.nyears_daily_data, 
                                      L.daily_irr_spat,
