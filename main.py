@@ -20,10 +20,10 @@ from MODULES.CROPS.run_crop_simulations import run_crop_simu
 
 PASE_Logger()
 # Import of general parameters
-Loc_1 = YAML_Inputs_provider(file='Siguesol_loc.yaml', subpath='SCENARIOS').inputs
+Loc_1 = YAML_Inputs_provider(file='canopy_simulation.yaml', subpath='SCENARIOS').inputs
 # Import PV system and PV modules parameters
-AV_1 = YAML_Inputs_provider(file='AV_siguesol.yaml', subpath='AV_CENTRAL').inputs
-PV_module_1 = YAML_Inputs_provider(file='PV_module_SigueSOL.yaml', subpath=os.path.join('HARDWARE','PV_MODULES')).inputs
+AV_1 = YAML_Inputs_provider(file='canopy_reproduction.yaml', subpath='AV_CENTRAL').inputs
+PV_module_1 = YAML_Inputs_provider(file='PV_module_Simulation_mapping.yaml', subpath=os.path.join('HARDWARE','PV_MODULES')).inputs
 PV_params_dict = Inputs_aggregator([AV_1, PV_module_1]).aggregated_inputs
 
 # Import of weather data and computation of daily weather data
@@ -81,6 +81,7 @@ M.add_plane_ground_regular_meshes(Loc_1['Xmin_InterestZone'],
                                   Loc_1['dX_InterestZone'],
                                   Loc_1['dY_InterestZone'],
                                   flag="crop")
+M.add_sensor(-150, -150, 0)
 
 #Activation of the ray castinf from a PV module of the central (this functionnalities is under construction)
 #M.add_PV_mesh(PV_1_3Dconfig.PV_central_MB[3]) #(This will not work if you are with a PV system with a rotation axis)
@@ -200,6 +201,6 @@ Soil_plot, Crop_plot = run_crop_simu(crop_model, option_2D, WD.nyears_daily_data
                                      Loc_1)
 
 show_light_map2(L.sourcepoints[:,:-1], 
-                Crop_plot.nyears_data['2005']['Dry_yield']['2005-10-10 00:00:00']/100, 
+                Crop_plot.nyears_data['2021']['Dry_yield']['2021-10-10 00:00:00']/100,
                 PV_1_3Dconfig.PV_central_PD,
                 "Dry yield SIMPLE 2005 [t/ha]")

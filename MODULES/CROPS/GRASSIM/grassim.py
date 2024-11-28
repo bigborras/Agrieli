@@ -177,9 +177,14 @@ class Grassland:
         self.diffBMDV = self.BMDV
         self.diffBMDR = self.BMDR
         self.diffBM = self.BM
-        self.WaterCapacity = (0.2576-0.002*self.sand+0.0036*self.clay+0.0299*self.org)*1000 
-        self.WaterSaturation = 100/88*self.WaterCapacity
-        self.Wiltingpoint = (0.026+0.005*self.clay+0.0158*self.org)*1000
+        if self.inits['soil_depth'] >= 1000:
+            self.WaterCapacity = (0.2576 - 0.002 * self.sand + 0.0036 * self.clay + 0.0299 * self.org) * 1000
+            self.Wiltingpoint = (0.026 + 0.005 * self.clay + 0.0158 * self.org) * 1000
+        else:
+            self.WaterCapacity = (0.2576 - 0.002 * self.sand + 0.0036 * self.clay + 0.0299 * self.org) * self.inits[
+                'soil_depth']
+            self.Wiltingpoint = (0.026 + 0.005 * self.clay + 0.0158 * self.org) * self.inits['root_depth']
+        self.WaterSaturation = 100 / 88 * self.WaterCapacity
         
         #initial water content is arbitrarily set to soil water capacity
         self.water = self.WaterCapacity
@@ -642,9 +647,9 @@ class Grassland:
         #The effect of N status on RUE (fN)(adapted from CATIMO model)
         #--------------------------
         
-        fN = 0.99*(1-(3.78*np.exp(-5.36*RNC)))
-        fN = fN.clip(min=0, max=1)
-        
+        # fN = 0.99*(1-(3.78*np.exp(-5.36*RNC)))
+        # fN = fN.clip(min=0, max=1)
+        fN=0.8
         #Environmental limitations
         #----------------------
         fWfN = np.where(fW<fN, fW, fN)

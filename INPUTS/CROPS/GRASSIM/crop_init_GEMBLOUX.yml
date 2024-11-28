@@ -92,8 +92,8 @@ Tlim:
     Limit: [0,100]
     Definition : Air temperature at which growth endsss
 
-root_depth:
-    Value: 500
+soil_depth:
+    Value: 1000
     Type: float
     Limit: [0,2000]
-    Definition: root depth in mm
+    Definition: soil depth in mm
