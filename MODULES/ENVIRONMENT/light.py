@@ -1152,7 +1152,10 @@ def show_light_map(light_matrix, msh_grid, PV_central, lim_min, lim_max, lgd_tit
     plotter.show()
 
 
-def show_light_map2(source_points, light_at_source_points, PV_3D_config, lgd_title):
+def show_light_map2(source_points, light_at_source_points,
+                    PV_3D_config,
+                    lgd_title,
+                    timestamp=None, solar_vector=None):
 
     labels = dict(zlabel='Z (ZENITH)', xlabel='X (EAST)', ylabel='Y (NORTH)')
 
@@ -1176,7 +1179,7 @@ def show_light_map2(source_points, light_at_source_points, PV_3D_config, lgd_tit
 
     grnd = pyV.PolyData(ground, ground_m)
 
-    plotter.add_mesh(grnd, color='green')
+    plotter.add_mesh(grnd, color='green', opacity=0.3)
 
     plotter.add_axes(**labels)
 
@@ -1188,5 +1191,13 @@ def show_light_map2(source_points, light_at_source_points, PV_3D_config, lgd_tit
                      scalar_bar_args={"title": lgd_title},
                      clim=[light_at_source_points.min(),
                            light_at_source_points.max()])
+
+    if solar_vector is not None:
+        origin = (0, 0, 0)
+        sun_ray = pyV.Line(origin, solar_vector * 100)
+        plotter.add_mesh(sun_ray)
+
+    if timestamp is not None:
+        plotter.add_text(str(timestamp))
 
     plotter.show()

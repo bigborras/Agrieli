@@ -129,3 +129,11 @@ show_light_map2(L.sourcepoints[:,:-1],
                 PV_1_3Dconfig,
                 "Yearly sum diffused direct + diffuse [-]")
 
+sun_pos = 200
+show_light_map2(L.sourcepoints[:,:-1],
+                L.diffusing_map[:, sun_pos],
+                PV_1_3Dconfig,
+                "Yearly sum diffused direct + diffuse [-]",
+                timestamp=Sun_positions_samp.SP.iloc[sun_pos].name,
+                solar_vector=Sun_positions_samp.solar_vector[sun_pos])
+
