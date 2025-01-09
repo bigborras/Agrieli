@@ -208,3 +208,8 @@ class Inputs_aggregator:
             raise ValueError(
                 "Repetition distance between panels in axis Y is too short, "
                 "panels are clipping into eachother. Fix it in yaml config file.")
+
+        if self.aggregated_inputs['RepetitionDistanceOfPanelsY'] < self.aggregated_inputs['PanelDimensionY'] + self.aggregated_inputs['DiffuserDimensionY']:
+            raise ValueError(
+                "Repetition distance between panels AND DIFFUSERS in axis Y is too short, "
+                "panels and diffusers are clipping into eachother. Fix it in yaml config file.")

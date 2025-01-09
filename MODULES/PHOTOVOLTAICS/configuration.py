@@ -119,13 +119,22 @@ class PV_Configuration_3D(pyV.MultiBlock):
        tilt = PV_i['TiltY']
        GCR_x = (PV_i['PanelDimensionX']*PV_i['NumberOfPanelsX']/
                      PV_i['RepetitionDistanceOfPVBlocksX'])
-       
+
+       diffusers_between_panels = PV_i['DiffusersBetweenPanels']
+       diffusers_at_row_ends = PV_i['DiffusersAtRowEnds']
+       diffuser_dimX = PV_i['DiffuserDimensionX']
+       diffuser_dimY = PV_i['DiffuserDimensionY']
+       diffuser_dimZ = PV_i['DiffuserDimensionZ']  # thickness
+
        two_facets_rel_position = PV_i['TwoFacetsRelativePosition']
        #Set default parameters in the dict, this avoid error of missing key
        if panel_thickness is True:
            self.first_panel = self.create_first_panel_3D(panel_dimX, panel_dimY, PV_i["PanelDimensionZ"])
        else:
            self.first_panel = self.create_first_panel(panel_dimX, panel_dimY,PV_i["PanelDimensionZ"]/2)
+
+       if diffusers_between_panels:
+           self.first_diffuser = self.create_first_panel_3D(diffuser_dimX, diffuser_dimY, diffuser_dimZ)
        
        dfDict = {}
        blockC = []
@@ -147,6 +156,28 @@ class PV_Configuration_3D(pyV.MultiBlock):
                                        "Bounds":panel.bounds,"Area":panel.area,"Azimut":azimut,"Tilt":tilt}
                      self.ObjectID += 1
                      
+                       # diffusers (only for Y axis)
+                       if diffusers_between_panels:
+                           if not(diffusers_at_row_ends) and (Module_Y == n_panelsY-1):
+                               continue
+                           offsetX_diffuser = Block_X*repet_dist_blockX + Module_X * repet_dist_panelsX - ((n_blocksX-1)*repet_dist_blockX  + (n_panelsX-1)*repet_dist_panelsX)/2
+                           offsetY_diffuser = Block_Y*repet_dist_blockY + Module_Y * repet_dist_panelsY - ((n_blocksY-1)*repet_dist_blockY  + (n_panelsY-1)*repet_dist_panelsY)/2 + panel_dimY
+                           offsetZ_diffuser = height
+                           diffuser = self.first_diffuser.copy().translate([offsetX_diffuser,offsetY_diffuser,offsetZ_diffuser]).rotate_y(tilt,blockCenter).rotate_z(-azimut,centralCenter)
+                           self.append(diffuser, name=str(self.ObjectID))
+                           dfDict[self.ObjectID] = {"Central": self.CentralID,
+                                                    "Block_X": Block_X,
+                                                    "Block_Y": Block_Y,
+                                                    "Module_X": Module_X,
+                                                    "Module_Y": Module_Y,
+                                                    "Type": "diffuser",
+                                                    "Center": diffuser.center,
+                                                    "Bounds": diffuser.bounds,
+                                                    "Area": diffuser.area,
+                                                    "Azimut": azimut,
+                                                    "Tilt": tilt}
+                           self.ObjectID += 1
+
        self.df = pd.concat([self.df,pd.DataFrame.from_dict(dfDict,orient="index")])
        self.CentralID += 1
        return None
@@ -605,70 +636,3 @@ class PV_Configuration_3D_leg:
         tiltY[ind] = -np.pi/3
                
         return tiltY
-        
-        
-
-
-# PV_i = {}
-# PV_i['PanelDimensionX'] = 1
-# PV_i['PanelDimensionY'] = 2
-# PV_i['PanelThickness'] = 0.5
-# PV_i['RepetitionDistanceOfPanelsX'] = 3
-# PV_i['RepetitionDistanceOfPanelsY'] = 3
-# PV_i['NumberOfPanelsX'] = 5
-# PV_i['NumberOfPanelsY'] = 5
-# PV_i['RepetitionDistanceOfPVBlocksX'] = 50
-# PV_i['RepetitionDistanceOfPVBlocksY'] = 50
-# PV_i['NumberOfPVBlocksX'] = 3
-# PV_i['NumberOfPVBlocksY'] = 3
-# PV_i['Height'] = 2
-# PV_i['CentralAzimut'] = 0
-# PV_i['TiltY'] = 30
-
-
-# PV_i['TwoFacetsRelativePosition'] = 0
-# PV_i['RotationAxisNumber'] = 0
-
-# A = PV_Configuration_3D()
-# A.create_regular_central(PV_i)
-# PV_i["Height"] = 10
-# PV_i["CentralAzimut"] = 50
-# A.create_regular_central(PV_i)
-# APD0 = A.get_polydata_by_central([0])
-# APD1 = A.get_polydata_by_central([1])
-
-# APD0.plot()
-# APD1.plot()
-
-# Adf = A.df
-# AAdf = A.df
-# B = PV_Configuration_3D_leg(PV_i,[])
-
-# # test = pyV.MultiBlock()
-# # for a in A:
-# #     test.append(a)
-    
-# # testB = pyV.MultiBlock()   
-# # for b in B.PV_central_MB:
-# #     testB.append(b)
-
-# # #assert(test==testB)
-# # p = pyV.Plotter()
-# # p.add_mesh(test,color="green")
-# # # p.add_mesh(testB,color="red")
-# # p.show_grid()
-# # p.show()
-
-# Block_X_U = A.df["Block_X"].unique()
-# Block_Y_U = A.df["Block_Y"].unique()
-# import pvlib
-# import numpy as np
-# apparent_zenith = np.array([[30.3,50.4,86.5],[30.3,50.4,86.5],[30.3,50.4,86.5]])
-# apparent_azimuth = np.array([[30.3,50.4,86.5],[30.3,50.4,86.5],[30.3,50.4,86.5]])
-
-# df = pvlib.tracking.singleaxis(apparent_zenith[0,:],apparent_azimuth[0,:], axis_tilt=0, axis_azimuth=0, max_angle=90, backtrack=True, gcr=0.8, cross_axis_tilt=0)
-# A.get_tiltY_along_time( apparent_zenith, apparent_azimuth[0,:], GCR_x=.8)
-# AAAA = A.tiltY_along_time
-# for Block_X in Block_X_U:
-#     for Block_Y in Block_Y_U:
-#         subDf = A.df.query("Block_X == " + str(Block_X) + "& Block_Y == " + str(Block_Y))
