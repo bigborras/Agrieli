@@ -115,17 +115,17 @@ DiffuserMap_ = L.daily_diffusing_irr_spat['2021'] * L.daily_dir_irr_spat['2021']
 
 show_light_map2(L.sourcepoints[:,:-1], 
                 L.daily_diffusing_irr_spat['2021'].sum(axis=1), 
-                scene,
+                PV_1_3Dconfig,
                 "Diffuser map [mol/(m²·an)]") # mol/(m²·an) diffusé car sommé sur l'année
 
 
 show_light_map2(L.sourcepoints[:,:-1], 
                 L.daily_dir_irr_spat['2021'].sum(axis=1)+L.daily_diff_irr_spat['2021'].sum(axis=1),
-                scene,
+                PV_1_3Dconfig,
                 "Yearly sum direct + diffuse")
 
 show_light_map2(L.sourcepoints[:,:-1],
                 L.daily_diffusing_irr_spat['2021'].sum(axis=1) + L.daily_diff_irr_spat['2021'].sum(axis=1),
-                scene,
+                PV_1_3Dconfig,
                 "Yearly sum diffused direct + diffuse [-]")
 

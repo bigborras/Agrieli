@@ -1152,13 +1152,20 @@ def show_light_map(light_matrix, msh_grid, PV_central, lim_min, lim_max, lgd_tit
     plotter.show()
 
 
-def show_light_map2(source_points, light_at_source_points, scene, lgd_title):
+def show_light_map2(source_points, light_at_source_points, PV_3D_config, lgd_title):
 
     labels = dict(zlabel='Z (ZENITH)', xlabel='X (EAST)', ylabel='Y (NORTH)')
 
     plotter = pyV.Plotter()
 
-    plotter.add_mesh(scene, color='black')
+    # PV modules
+    plotter.add_mesh(PV_3D_config.get_polydata_by_property({'Type': ['PV']}),
+                     color='black')
+
+    # Diffusers
+    plotter.add_mesh(PV_3D_config.get_polydata_by_property({'Type': ['diffuser']}),
+                     color=[0.5, 0.5, 0.5], opacity=0.5)
+
     ground = np.array([[-100, 100, 0],
                        [100, 100, 0],
                        [-100, -100, 0],
