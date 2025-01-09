@@ -98,7 +98,7 @@ L = Ray_casting_scene(mesh=M, geometry=scene)
 L.get_light_maps(180,Sun_positions_samp.solar_vector)
 
 # geometry_diffusers = PV_1_3Dconfig.get_polydata_by_property({"Module_Y":[1, 3]})
-geometry_diffusers = PV_1_3Dconfig.get_polydata_by_property({"Type":["diffuser"]})
+geometry_diffusers = PV_1_3Dconfig.get_polydata_by_property({"Type": ["diffuser"]})
 # DiffuserMap,coordinates = L.diffusers_map(Sun_positions_samp.SP, geometry_diffusers)
 diffusers = Lenticular_Diffuser(azimut_diff=45, elevation_diff=15, geometry=geometry_diffusers)
 diffusers.get_light_direction(Sun_positions_samp.SP)
