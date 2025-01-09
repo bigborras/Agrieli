@@ -122,6 +122,7 @@ class PV_Configuration_3D(pyV.MultiBlock):
 
        diffusers_between_panels = PV_i['DiffusersBetweenPanels']
        diffusers_at_row_ends = PV_i['DiffusersAtRowEnds']
+       diffusers_fill_x_axis = PV_i['DiffusersFillXAxis']
        diffuser_dimX = PV_i['DiffuserDimensionX']
        diffuser_dimY = PV_i['DiffuserDimensionY']
        diffuser_dimZ = PV_i['DiffuserDimensionZ']  # thickness
@@ -134,6 +135,8 @@ class PV_Configuration_3D(pyV.MultiBlock):
            self.first_panel = self.create_first_panel(panel_dimX, panel_dimY,PV_i["PanelDimensionZ"]/2)
 
        if diffusers_between_panels:
+           if diffusers_fill_x_axis:
+               diffuser_dimX = panel_dimX
            self.first_diffuser = self.create_first_panel_3D(diffuser_dimX, diffuser_dimY, diffuser_dimZ)
        
        dfDict = {}
