@@ -67,10 +67,12 @@ def plot_variables(nyears_data_list, variables, start_date, end_date):
         ax.legend()
         ax.grid(True)
         ax.tick_params(axis='x', labelrotation=45)
-    
+        
     plt.xlabel("Date")
     plt.xticks(rotation=45)
     plt.show()
 
 # Example usage:
-# plot_variables([Soil_plot.nyears_data, Crop_plot[0].nyears_data, Crop_plot[1].nyears_data], ['Norg', 'exported_BM'], '2008-01-01', '2009-12-31')
+plot_variables([Soil_NICO.nyears_data, Crop_NICO[0].nyears_data, Crop_NICO[1].nyears_data], ['cum_exported_BM', 'BM', 'PP'], '2005-01-01', '2023-12-31')
+
+plot_variables([Soil_JC.nyears_data, Crop_JC[0].nyears_data, Crop_JC[1].nyears_data], ['cum_exported_BM', 'BM', 'PP'], '2005-01-01', '2023-12-31')
