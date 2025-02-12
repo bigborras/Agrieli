@@ -45,7 +45,7 @@ def run_grassim(config, WD, daily_irr, lat, alt):
 
     for year in simulation_dates.keys():
         # replace rain with NICO pluvimotrie when available
-        if pp:
+        if pp is not None:
             if int(year) in pp.index.year:
                 print(f"Using rain relevés for {year}")
                 precip_df_year = pp[pp.index.year == int(year)]
