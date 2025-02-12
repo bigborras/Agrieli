@@ -15,10 +15,21 @@ from MODULES.CROPS.evapotranspiration_FAO56_PM import get_ET0
 
 def run_grassim(config, WD, daily_irr, lat, alt):
 
+    # Relevé pluviométiques NICO
+    try:
+        with open(f"INPUTS/WEATHER_FILES/releve_pluviometrique_NICO.csv", "r") as file:
+            pp = pd.read_csv(file)
+        pp["Date"] = pd.to_datetime(pp["Date"])
+        pp["pluviometrie"] = pp["pluviometrie"].astype(float)
+        pp.set_index("Date", inplace=True)
+    except:
+        pp = None
+    
+
     soil_init = YAML_Inputs_provider(file=f"CROPS/GRASSIM/soil/{config['soil_init']}").inputs
     crop_init = YAML_Inputs_provider(file=f"CROPS/GRASSIM/crop/{config['crop_init']}").inputs
     kc_values = YAML_Inputs_provider(file=f"CROPS/GRASSIM/crop/{config['Kc_values']}").inputs
-    pft_composition = YAML_Inputs_provider(file=f"CROPS/GRASSIM/{config['PFT_composition']}").inputs
+    pft_composition = YAML_Inputs_provider(file=f"CROPS/GRASSIM/crop/{config['PFT_composition']}").inputs
     pft_values = pd.read_csv(f"INPUTS/CROPS/GRASSIM/{config['PFT_values']}",header=0, sep=";", decimal='.')
     management = YAML_Inputs_provider(file=f"CROPS/GRASSIM/management/{config['management']}").inputs
     
@@ -33,6 +44,15 @@ def run_grassim(config, WD, daily_irr, lat, alt):
     management = Management(grid=grid, config=management, variables_to_save=variables_to_save['management_variables'])
 
     for year in simulation_dates.keys():
+        # replace rain with NICO pluvimotrie when available
+        if pp:
+            if int(year) in pp.index.year:
+                print(f"Using rain relevés for {year}")
+                precip_df_year = pp[pp.index.year == int(year)]
+                WD[year]["Rain"] = precip_df_year["pluviometrie"]
+
+        #print(precip_df_year.head)
+
         for day in simulation_dates[year]:
             day_irr = daily_irr[year][:,day.dayofyear-1]
             ET0 = get_ET0(WD[year]['Avg_temp'][day],
