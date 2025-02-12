@@ -272,8 +272,8 @@ class Plants():
         self.fN = 0.99*(1-(3.78*np.exp(-5.36*self.RNC)))
         self.fN = self.fN.clip(min=0, max=1)
         
-        self.RNC = 0.4
-        self.fN = 0.35
+        self.RNC = 0.9
+        self.fN = 1.
 
 
     def compute_N_demand(self):
