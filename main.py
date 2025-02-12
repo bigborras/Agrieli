@@ -22,46 +22,73 @@ from MODULES.CROPS.run_crop_simulations import run_crop_simu
 PASE_Logger()
 # Import of general parameters
 Loc_1 = YAML_Inputs_provider(file='NICO.yaml', subpath='SCENARIOS').inputs
+Loc_2 = YAML_Inputs_provider(file='JC.yaml', subpath='SCENARIOS').inputs
 # Import PV system and PV modules parameters
 AV_1 = YAML_Inputs_provider(file='None.yaml', subpath='AV_CENTRAL').inputs
 PV_module_1 = YAML_Inputs_provider(file='PV_module_SigueSOL.yaml', subpath=os.path.join('HARDWARE','PV_MODULES')).inputs
 PV_params_dict = Inputs_aggregator([AV_1, PV_module_1]).aggregated_inputs
 
 # Import of weather data and computation of daily weather data
-WD = Weather_data(Loc_1['Latitude'],
+WD_1 = Weather_data(Loc_1['Latitude'],
                   Loc_1['Longitude'],
                   Loc_1['SimulationStartingYear'],
                   Loc_1['SimulationEndingYear'],
                   Loc_1['WeatherDataOption'],
                   Loc_1['WeatherFileName'],
                   Loc_1['DailyWeatherFileName'])
+# Import of weather data and computation of daily weather data
+WD_2 = Weather_data(Loc_2['Latitude'],
+                  Loc_2['Longitude'],
+                  Loc_2['SimulationStartingYear'],
+                  Loc_2['SimulationEndingYear'],
+                  Loc_2['WeatherDataOption'],
+                  Loc_2['WeatherFileName'],
+                  Loc_2['DailyWeatherFileName'])
 
 # Import sun positions, complete for the HDKR model and sampled for the direct light model
-Sun_positions_samp = Sun_positions_sampled(Loc_1['Latitude'],
+Sun_positions_samp_1 = Sun_positions_sampled(Loc_1['Latitude'],
                                       Loc_1['Longitude'],
                                       Loc_1['PrecisionLevelOnSunPosition'],
                                       Loc_1['LocationName'],
-                                      len(WD.nyears_data[str(Loc_1['SimulationStartingYear'])]),
+                                      len(WD_1.nyears_data[str(Loc_1['SimulationStartingYear'])]),
                                       Loc_1['TimeZone'])
-Sun_positions_complete = Sun_positions(Loc_1['Latitude'],
+Sun_positions_complete_1 = Sun_positions(Loc_1['Latitude'],
                                        Loc_1['Longitude'],
-                                       len(WD.nyears_data[str(Loc_1['SimulationStartingYear'])]),
+                                       len(WD_1.nyears_data[str(Loc_1['SimulationStartingYear'])]),
                                        Loc_1['TimeZone'])
+
+Sun_positions_samp_2 = Sun_positions_sampled(Loc_2['Latitude'],
+                                      Loc_2['Longitude'],
+                                      Loc_2['PrecisionLevelOnSunPosition'],
+                                      Loc_2['LocationName'],
+                                      len(WD_2.nyears_data[str(Loc_2['SimulationStartingYear'])]),
+                                      Loc_2['TimeZone'])
+Sun_positions_complete_2 = Sun_positions(Loc_2['Latitude'],
+                                       Loc_2['Longitude'],
+                                       len(WD_2.nyears_data[str(Loc_2['SimulationStartingYear'])]),
+                                       Loc_2['TimeZone'])
 # Creation of the 3D PV central
-PV_1_3Dconfig = PV_Configuration_3D(PV_params_dict, Sun_positions_samp.solar_vector,
+PV_1_3Dconfig = PV_Configuration_3D(PV_params_dict, Sun_positions_samp_1.solar_vector,
                                     visualization=False)                        # !!!! Problem with rotation angle that are negative
 
 # Initiation of the object containing points of interest to compute light
-M = Mesh()
-
+M_1 = Mesh()
+M_2 = Mesh()
 
 # Add of the points of interests on the ground for crop models
-M.add_plane_ground_regular_meshes(Loc_1['Xmin_InterestZone'],
+M_1.add_plane_ground_regular_meshes(Loc_1['Xmin_InterestZone'],
                                   Loc_1['Xmax_InterestZone'],
                                   Loc_1['Ymin_InterestZone'],
                                   Loc_1['Ymax_InterestZone'],
                                   Loc_1['dX_InterestZone'],
                                   Loc_1['dY_InterestZone'],
+                                  flag="crop")
+M_2.add_plane_ground_regular_meshes(Loc_2['Xmin_InterestZone'],
+                                  Loc_2['Xmax_InterestZone'],
+                                  Loc_2['Ymin_InterestZone'],
+                                  Loc_2['Ymax_InterestZone'],
+                                  Loc_2['dX_InterestZone'],
+                                  Loc_2['dY_InterestZone'],
                                   flag="crop")
 
 #Activation of the ray castinf from a PV module of the central (this functionnalities is under construction)
@@ -69,13 +96,21 @@ M.add_plane_ground_regular_meshes(Loc_1['Xmin_InterestZone'],
 
 
 # Computation of sun and light data
-Light_instance = Light(WD.nyears_data, Sun_positions_complete)
+Light_instance_1 = Light(WD_1.nyears_data, Sun_positions_complete_1)
 # Iniation and run of light ray casting model (direct and diffuse) with points of interest and scene
-L = Ray_casting_scene(mesh=M, geometry=PV_1_3Dconfig.PV_central_PD)
-L.get_light_maps(180,Sun_positions_samp.solar_vector)
+L_1 = Ray_casting_scene(mesh=M_1, geometry=PV_1_3Dconfig.PV_central_PD)
+L_1.get_light_maps(180,Sun_positions_samp_1.solar_vector)
 # Integration of irradiation along days
-L.get_daily_irradiation_map(Sun_positions_samp.SP,
-                            Light_instance.data)
+L_1.get_daily_irradiation_map(Sun_positions_samp_1.SP,
+                            Light_instance_1.data)
+# Computation of sun and light data
+Light_instance_2 = Light(WD_2.nyears_data, Sun_positions_complete_2)
+# Iniation and run of light ray casting model (direct and diffuse) with points of interest and scene
+L_2 = Ray_casting_scene(mesh=M_2, geometry=PV_1_3Dconfig.PV_central_PD)
+L_2.get_light_maps(180,Sun_positions_samp_2.solar_vector)
+# Integration of irradiation along days
+L_2.get_daily_irradiation_map(Sun_positions_samp_2.SP,
+                            Light_instance_2.data)
 
 
 # PV production model based on a geometric approach
@@ -90,8 +125,15 @@ option_2D = 1 # 0 pour pas de spatialisation et 1 pour une spatialisation du mod
 with open('INPUTS/CROPS/config/grassim_NICO.yml', 'r') as file:
     config_NICO = yaml.safe_load(file)
     
-Soil_NICO, Crop_NICO = run_crop_simu(config_NICO, option_2D, WD.nyears_daily_data, 
-                                     L.daily_irr_spat,
+Soil_NICO, Crop_NICO = run_crop_simu(config_NICO, option_2D, WD_1.nyears_daily_data, 
+                                     L_1.daily_irr_spat,
                                      Loc_1)
+
+with open('INPUTS/CROPS/config/grassim_JC.yml', 'r') as file:
+    config_JC = yaml.safe_load(file)
+    
+Soil_JC, Crop_JC = run_crop_simu(config_JC, option_2D, WD_2.nyears_daily_data, 
+                                     L_2.daily_irr_spat,
+                                     Loc_2)
 
 
