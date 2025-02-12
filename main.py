@@ -21,9 +21,9 @@ from MODULES.CROPS.run_crop_simulations import run_crop_simu
 
 PASE_Logger()
 # Import of general parameters
-Loc_1 = YAML_Inputs_provider(file='Siguesol_loc.yaml', subpath='SCENARIOS').inputs
+Loc_1 = YAML_Inputs_provider(file='NICO.yaml', subpath='SCENARIOS').inputs
 # Import PV system and PV modules parameters
-AV_1 = YAML_Inputs_provider(file='AV_siguesol.yaml', subpath='AV_CENTRAL').inputs
+AV_1 = YAML_Inputs_provider(file='None.yaml', subpath='AV_CENTRAL').inputs
 PV_module_1 = YAML_Inputs_provider(file='PV_module_SigueSOL.yaml', subpath=os.path.join('HARDWARE','PV_MODULES')).inputs
 PV_params_dict = Inputs_aggregator([AV_1, PV_module_1]).aggregated_inputs
 
@@ -54,25 +54,6 @@ PV_1_3Dconfig = PV_Configuration_3D(PV_params_dict, Sun_positions_samp.solar_vec
 # Initiation of the object containing points of interest to compute light
 M = Mesh()
 
-# Parts to integer in a function that aims to use ray casting light model for PV panels production
-# Still have to integer this in a user friendly way and to couple with eletricity production part
-"""
-PV_params_dictBis = PV_params_dict.copy()
-PV_params_dictBis['PanelThickness'] = False
-PV_1_3DconfigMeshTop = PV_Configuration_3D(PV_params_dictBis, Sun_positions_samp.solar_vector,
-                                    visualization=False)
-PV_params_dictBis["PanelDimensionZ"] = -0.1
-PV_1_3DconfigMeshBot = PV_Configuration_3D(PV_params_dictBis, Sun_positions_samp.solar_vector,
-                                    visualization=False)
-M.Add_PV_Mesh(PV_1_3DconfigMeshTop.PV_central,flag = "TopPV", radius = 0.5)
-M.Add_PV_Mesh(PV_1_3DconfigMeshBot.PV_central, flag = "BotPV", radius = 0.5)
-#TopPoints = M.Get_SourcePoints_ByFlag('TopPV')
-#BotPoints = M.Get_SourcePoints_ByFlag('BotPV')
-#TopPointsBis = M.Get_SourcePoints(FlagId=[0])
-#BotPointsBis = M.Get_SourcePoints(FlagId=[1])
-#FlagIdTop = M.Get_FlagId_ByFlag("BotPV")
-#print("The Bottom of the PV have the FlagID = " + str(FlagIdTop))
-"""
 
 # Add of the points of interests on the ground for crop models
 M.add_plane_ground_regular_meshes(Loc_1['Xmin_InterestZone'],
@@ -95,113 +76,22 @@ L.get_light_maps(180,Sun_positions_samp.solar_vector)
 # Integration of irradiation along days
 L.get_daily_irradiation_map(Sun_positions_samp.SP,
                             Light_instance.data)
-#DiffuseGround = L.Get_diffuse_map_byFlag(Flags=["wheat","corn"])
-#DirectGround = L.Get_direct_map_byFlag(Flags=["crop"])
 
-# Examples of visualisation for the direct light map, diffuse light map (sky view factor)
-# and daily irradiation map. Those lines are for PV system with no rotation axis. 
-j = 5 #day definition
-
-show_light_map2(L.sourcepoints[:,:-1], 
-                L.dir_map[:,3], 
-                PV_1_3Dconfig.PV_central_PD,
-                "Direct map [-]")
-
-show_light_map2(L.sourcepoints[:,:-1], 
-                np.array(L.diff_map,dtype=np.float32), 
-                PV_1_3Dconfig.PV_central_PD,
-                "Sky visibility map [-]")
-
-show_light_map2(L.sourcepoints[:,:-1], 
-                L.daily_irr_spat['2008'][:,j], 
-                PV_1_3Dconfig.PV_central_PD,
-                "Total irradiation reaching the ground on the julian day "+str(j)+" [MJ/m²]")
-
-"""
-# Examples of visualisation for the direct light map, diffuse light map (sky view factor)
-# and daily irradiation map. Those lines are for PV system with ONE rotation axis. 
-j = 5 #Julian day definition
-sun_p = 5 #Index of the sun positions as it is in the Sun_positions_samp.SP attribute
-show_light_map2(L.sourcepoints[:,:-1], 
-                L.dir_map[:,sun_p], 
-                PV_1_3Dconfig.PV_central_PD[sun_p],
-                "Direct map [-]")
-
-show_light_map2(L.sourcepoints[:,:-1], 
-                np.array(L.diff_map[:,sun_p],dtype=np.float32), 
-                PV_1_3Dconfig.PV_central_PD[sun_p],
-                "Sky visibility map [-]")
-
-show_light_map2(L.sourcepoints[:,:-1], 
-                L.daily_irr_spat['2021'][:,j], 
-                PV_1_3Dconfig.PV_central_PD[sun_p],
-                "Total irradiation reaching the ground on the julian day "+str(j)+" [MJ/m²]")"
-"""
-
-
-# Example of visualisation of the meshes generate on both sides of the PV panels to compute light
-"""
-import pyvista
-P = pyvista.Plotter()
-P.add_mesh(PV_1_3Dconfig.PV_central_PD)
-P.add_mesh(pyvista.PolyData(TopPoints[:,:-1]),color="blue")
-P.add_mesh(pyvista.PolyData(BotPoints[:,:-1]),color="red")
-P.show()
-"""
-
-# Method to compute the computational time of different parts of the model
-"""
-import time
-start = time.time()
-L.diffuse_map(180)
-time1 = time.time() - start
-print(time1)
-start = time.time()
-L.direct_map(Sun_positions_samp.solar_vector)
-time2 = time.time() - start
-print(time2)
-"""
-
-"""
-#Example of a way to combine multiple configurations of PV rows and integration of a barrier 
-#(Nicolas started to integrate the combination of mutpliple PV_central files in functions in the MaiBis.py)
-#### TEMPORARY: EXAMPLE OF a .OBJ importation and merging with the PV panels and merge of the 2 PV polydata
-import pyvista
-reader = pyvista.get_reader('INPUTS/HARDWARE/STRUCTURES/gen_siguesol.obj')
-structure = reader.read()
-
-xrng = np.arange(1.08, 2.08, 2, dtype=np.float32)
-yrng = np.arange(-1.54, -0.54, 2, dtype=np.float32)
-zrng = np.arange(-3.3, -2.3, 2, dtype=np.float32)
-
-x, y, z = np.meshgrid(xrng, yrng, zrng)    
-GlobalMesh = pyvista.StructuredGrid(x, y, z)
-structures = GlobalMesh.glyph(geom=structure, factor=0.001)
-structures = structures.rotate_z(-AV_1['CentralAzimut'])
-
-merged = PV_1_3Dconfig.PV_central_PD.merge(structures)
-PV_1_3Dconfig.PV_central_PD.plot()
-structures.plot()
-merged.plot()
-"""
 
 # PV production model based on a geometric approach
-PV_central = PV_Production(PV_params_dict)
-PV_central.get_several_years_of_electricity_production(Sun_positions_complete, Light_instance.data, WD.nyears_data)
+#PV_central = PV_Production(PV_params_dict)
+#PV_central.get_several_years_of_electricity_production(Sun_positions_complete, Light_instance.data, WD.nyears_data)
 
 
 ### CROP MODEL
 #Temporary line, this parameters (option_2D) should be in SCENARIOS input files (general parameters)
 option_2D = 1 # 0 pour pas de spatialisation et 1 pour une spatialisation du modèle de culture
 
-with open('INPUTS/CROPS/config/grassim_example.yml', 'r') as file:
-    config_1 = yaml.safe_load(file)
+with open('INPUTS/CROPS/config/grassim_NICO.yml', 'r') as file:
+    config_NICO = yaml.safe_load(file)
     
-Soil_plot, Crop_plot = run_crop_simu(config_1, option_2D, WD.nyears_daily_data, 
+Soil_NICO, Crop_NICO = run_crop_simu(config_NICO, option_2D, WD.nyears_daily_data, 
                                      L.daily_irr_spat,
                                      Loc_1)
 
-show_light_map2(L.sourcepoints[:,:-1], 
-                Crop_plot[0].nyears_data['2008']['BM']['2008-10-10 00:00:00']/100, 
-                PV_1_3Dconfig.PV_central_PD,
-                "Biomass Gras-Sim 2008 [t/ha]")
+
