@@ -102,6 +102,7 @@ class Management():
 
 
         if self.day.dayofyear == 1:
+            self.cum_exported_BM = np.zeros(self.grid)
             self.nyears_data[self.year] = {}
             self.init_one_year_variables()
             self.cut_dates = self.get_cut_dates()
@@ -196,7 +197,9 @@ class Management():
                     else:
                         self.days_since_rotation = 1
                         return True
-                return False
+            # if this point is reached, day is in no rotation period.
+            self.days_since_rotation += 1
+            return False
                     
         elif self.config['rotationType'] == "sward_height":
             mean_paddock_sward_height = np.mean(crop.sward_height[self.current_mask])
@@ -354,6 +357,7 @@ class Management():
 
         crop.sward_height[self.current_mask] = np.maximum.reduce([crop.resBMGV/10/crop.BDGV, crop.resBMGR/10/crop.BDGR, crop.resBMDV/10/crop.BDDV, crop.resBMDR/10/crop.BDDR])[self.current_mask]
         self.exported_BM = crop.BMGV - crop.resBMGV + crop.BMDV - crop.resBMDV + crop.BMGR - crop.resBMGR + crop.BMDR - crop.resBMDR
+        self.cum_exported_BM += self.exported_BM
         self.exported_digestibleOM = (crop.BMGV - crop.resBMGV)*crop.OMDGV + (crop.BMDV - crop.resBMDV)*crop.OMDDV + (crop.BMGR - crop.resBMGR)*crop.OMDGR + (crop.BMDR - crop.resBMDR)*crop.OMDDR
         self.exported_N = crop.QNGV - crop.resQNGV + crop.QNDV - crop.resQNDV + crop.QNGR - crop.resQNGR + crop.QNDR - crop.resQNDR
 
