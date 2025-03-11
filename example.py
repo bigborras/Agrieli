@@ -11,6 +11,7 @@ import pickle
 from MODULES.user_support_tools import PASE_Logger
 from MODULES.DATA_MANAGEMENT.yaml_inputs_provider import YAML_Inputs_provider, Inputs_aggregator
 from MODULES.DATA_MANAGEMENT.weather_data_provider import Weather_data
+from MODULES.DATA_MANAGEMENT.output.save_csv import save_csv
 from MODULES.PHOTOVOLTAICS.configuration import PV_Configuration_3D
 from MODULES.ENVIRONMENT.light import Sun_positions_sampled, Sun_positions, Light
 from MODULES.ENVIRONMENT.light import show_light_map2, Ray_casting_scene
@@ -130,3 +131,11 @@ show_light_map2(L.sourcepoints[:,:-1],
                 Crop_plot.nyears_data['2005']['Dry_yield']['2005-10-10 00:00:00']/100,
                 PV_1_3Dconfig.PV_central_PD,
                 "Dry yield SIMPLE 2005 [t/ha]")
+
+
+###################
+# Post-processing #
+###################
+
+# Save mean time series of desired variables as csv
+save_csv(filename='mean_data.csv', nyears_data=Crop_plot.nyears_data, variables=['Biomass', 'Dry_yield'])
