@@ -94,7 +94,7 @@ class Weather_data:
             daily_csv = pd.read_csv(os.path.join('INPUTS', 'WEATHER_FILES', csv_file + '.csv'))
 
             new_index2 = pd.date_range("01-01-"+str(2005)+" 00:00:00",
-                                       "31-12-"+str(2015)+" 00:00:00",
+                                       "31-12-"+str(2023)+" 00:00:00",
                                        freq='D')
             rain_vap_pressure = daily_csv.drop(['id','DAY'], axis=1).set_index(new_index2)
                    
