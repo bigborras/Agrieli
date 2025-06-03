@@ -18,3 +18,8 @@ dependencies:
   - pyyaml
   - seaborn
   - yaml
+  - trame==3.10.1
+  - trame_jupyter_extension
+  - trame-vtk
+  - trame-vuetify
+  - ipywidgets
