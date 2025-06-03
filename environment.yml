@@ -14,7 +14,7 @@ dependencies:
   - windrose
   - pvlib
   - pyembree
-  - pyvista
+  - pyvista[jupyter]
   - pyyaml
   - seaborn
   - yaml
