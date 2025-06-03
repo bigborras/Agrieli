@@ -11,7 +11,11 @@ import numpy as np
 import pandas as pd
 from matplotlib import pyplot as plt
 import matplotlib
-matplotlib.use('TkAgg')
+try:
+    matplotlib.use('TkAgg')
+except ImportError:
+    print('Cannot matplotlib.use("TkAgg"), skipping')
+    pass
 
 from MODULES.conversion_functions import sph_to_cart
 
