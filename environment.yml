@@ -18,11 +18,11 @@ dependencies:
   - pyyaml
   - seaborn
   - yaml
-  - trame
-  - trame-client
-  - trame-server
+  - trame==3.9.0
+  - trame-client==3.9.1
+  - trame-server==3.4.0
   - trame-jupyter-extension
-  - trame-vtk
+  - trame-vtk==2.8.15
   - trame-vuetify
-  - ipywidgets
+  - ipywidgets==8.1.7
   - jupyter-server-proxy
