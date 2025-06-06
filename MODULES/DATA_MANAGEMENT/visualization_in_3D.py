@@ -5,9 +5,9 @@
 #Authors : Roxane Bruhwyler (roxane.bruhwyler@uliege.be or roxane.bruhwyler@hotmail.com)
 #This file is part of the PASE software, and is distributed under the MIT license.
 
-import pyvista as pyV
 import numpy as np
-
+import pyvista as pyV
+import platform
 
 def open_pyvista_3D_visualization(interest_points, spatialized_variable, scene, lgd_title):
     """
@@ -59,4 +59,7 @@ def open_pyvista_3D_visualization(interest_points, spatialized_variable, scene, 
                      clim=[spatialized_variable.min(), 
                            spatialized_variable.max()])
     
-    plotter.show()
+    if 'jupyter' in platform.node():
+        plotter.show(jupyter_backend='html')
+    else:
+        plotter.show()
