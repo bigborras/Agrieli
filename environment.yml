@@ -2,7 +2,7 @@ name: pase
 channels:
   - conda-forge
 dependencies:
-  - python=3.10
+  - python
   - conda==23.3.1
   - conda-libmamba-solver==23.3.0
   - pip
@@ -14,11 +14,13 @@ dependencies:
   - windrose
   - pvlib
   - pyembree
-  - pyvista[jupyter]
+  - pyvista[all]
   - pyyaml
   - seaborn
   - yaml
-  - trame==3.10.1
+  - trame
+  - trame-client
+  - trame-server
   - trame-jupyter-extension
   - trame-vtk
   - trame-vuetify
