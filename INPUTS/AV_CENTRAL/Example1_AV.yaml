@@ -17,7 +17,7 @@ RepetitionDistanceOfPanelsX:
    Unit: meters [m]
    Definition: Length between the repetition of 2 panels on the x axis of one block of panels
 RepetitionDistanceOfPanelsY:
-   Value: 1.953
+   Value: 1.403
    Type: float
    Limit: [0, 100]
    Unit: meters [m]
@@ -65,7 +65,7 @@ RepetitionDistanceOfPVBlocksY:
    Unit: meters [m]
    Definition: Length between the repetition of 2 blocks of panels on the y axis of the photovoltaic central
 TwoFacetsRelativePosition:
-   Value: 0.55
+   Value: 0
    Type: float
    Limit: [-5, 5]
    Units: meters
