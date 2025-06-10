@@ -1,6 +1,13 @@
 # PASE Framework Overview
 
-The **PASE** framework is designed to simulate an agrivoltaic system, calculating both photovoltaic and agricultural outputs. It leverages the HDKR model to compute the global tilted irradiance on the PV panels and uses a ray casting algorithm to estimate the light reaching crops beneath the panels. These irradiance data are then used with crop models to simulate crop growth and yield.
+The **PASE** framework is designed to simulate an agrivoltaic system, calculating both photovoltaic and agricultural outputs. 
+It leverages the HDKR model to compute the global tilted irradiance on the PV panels and uses a ray casting algorithm to estimate the light reaching crops beneath the panels. 
+These irradiance data are then used with crop models to simulate crop growth and yield.
+
+## Binder
+Try the PASE notebooks on Binder (**no installation required**):
+
+[![Binder](https://mybinder.org/badge_logo.svg)](https://mybinder.org/v2/git/https%3A%2F%2Fgitlab.uliege.be%2Fdeal-public%2Fpase/152-pase-training-session)
 
 ## Installation
 
