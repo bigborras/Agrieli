@@ -214,7 +214,8 @@ class PV_Configuration_3D:
         
         x, y, z = np.meshgrid(xrng, yrng, zrng)            
         GlobalMesh = pyV.StructuredGrid(x, y, z)
-        PV_block_polydata  = GlobalMesh.glyph(geom=fst_panel, factor=1)
+        PV_block_polydata  = GlobalMesh.glyph(geom=fst_panel, factor=1,
+                                              orient=False, scale=False)
         
         #From Stackoverflow 3D coordinates from meshgrid
         xyz = np.stack(np.meshgrid(xrng, yrng, zrng),axis = -1).reshape(-1,3)  
