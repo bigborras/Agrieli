@@ -167,7 +167,26 @@ for i, year in enumerate(list(agro_results.keys())):
     axs[i].plot(dry_yield_betw_rows[year], 'k:', label='between rows')
 
     axs[i].set_xlabel('DAS [d]')
+    axs[i].set_title(year)
+    axs[i].grid()
 
 plt.legend()
 
 plt.show()
+
+# Compute yield reduction factors
+for i, year in enumerate(list(agro_results.keys())):
+    dry_yield_ref_tot = dry_yield_ref[year][-1]
+    dry_yield_underPV_tot = dry_yield_underPV[year][-1]
+    dry_yield_betw_rows_tot = dry_yield_betw_rows[year][-1]
+
+underPV_vs_ref = dry_yield_underPV_tot/dry_yield_ref_tot
+betw_rows_vs_ref = dry_yield_betw_rows_tot/dry_yield_ref_tot
+
+print(f'Yield under PV vs ref = {underPV_vs_ref:.3g}')
+print(f'Yield between rows vs ref = {betw_rows_vs_ref:.3g}')
+
+from MODULES.DATA_MANAGEMENT.plots.generic_time_series import plot_variables
+plot_variables([agro_results], ['Dry_yield'], '2005-01-01', '2005-12-31')
+plot_variables([agro_results], ['Dry_yield'], '2006-01-01', '2006-12-31')
+plot_variables([agro_results], ['Dry_yield'], '2007-01-01', '2007-12-31')
