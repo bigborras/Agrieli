@@ -268,6 +268,11 @@ class PV_Configuration_3D:
             PV_central_multiblock = None
         
         if self.visualization:
+            if self.rot_axis_nbr != 0:
+                print('Setting visualization flag to False to avoid displaying '
+                      'every tilt value of the PV central')
+                self.visualization = False
+
             plotter = pyV.Plotter(lighting=None)
             plotter.add_mesh(PV_central_polydata, color='black')
             
