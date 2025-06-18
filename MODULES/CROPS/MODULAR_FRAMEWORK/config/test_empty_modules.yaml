@@ -1,0 +1,20 @@
+simulation:
+  start_date: 2025-01-01
+  end_date: 2025-01-31
+  dt: 1 day
+  shape: [2, 2]
+  
+inits:
+  var1:
+    value: 100.0
+    unit:
+
+modules:
+  - path: modules.test_order.Empty1
+  - path: modules.test_order.Empty4
+  - path: modules.test_order.Empty3
+  - path: modules.test_order.Empty2
+  - path: modules.test_order.Empty5
+  
+variables_to_save:
+  - var1 

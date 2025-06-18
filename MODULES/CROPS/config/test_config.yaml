@@ -1,0 +1,9 @@
+grid:
+  - 5
+  - 5
+
+timestep_hours:
+  - 24
+
+modules:
+  - path: CROP_MODULES.GRASSIM.plants.PotentialGrowth

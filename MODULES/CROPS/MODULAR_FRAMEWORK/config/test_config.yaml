@@ -1,0 +1,15 @@
+simulation:
+  start_date: 2025-01-01
+  end_date: 2025-01-31
+  dt: 1 day
+  shape: [2, 2]
+  
+inits:
+  biomass:
+    value: 100.0
+    unit: kg/ha
+
+modules:
+  - path: modules.test_module.TestModule
+    params: 
+      growth_rate: 1.00001 / day

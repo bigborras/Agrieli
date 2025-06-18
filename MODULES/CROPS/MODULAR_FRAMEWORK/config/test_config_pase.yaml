@@ -1,0 +1,15 @@
+simulation: from pase
+  
+inits:
+  biomass:
+    value: 100.0
+    unit: kg/ha
+
+modules:
+  - path: modules.test_module.TestModule
+    params: 
+      growth_rate: 0.001 / day
+
+variables_to_save:
+  - biomass
+  - irradiance

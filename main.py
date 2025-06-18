@@ -20,12 +20,15 @@ from MODULES.ENVIRONMENT.light import Ray_casting_scene
 from MODULES.ENVIRONMENT.mesh import Mesh
 from MODULES.PHOTOVOLTAICS.production import PV_Production
 from MODULES.CROPS.run_crop_simulations import run_crop_simu, visualize_map_of_a_variable
+from MODULES.CROPS.MODULAR_FRAMEWORK.engine.core import run_simulation
+from MODULES.CROPS.MODULAR_FRAMEWORK.engine.timeseries_inputs import TimeSeriesInputs
+from MODULES.CROPS.MODULAR_FRAMEWORK.utils.unpack_pase_time_series import irradiance_to_timeseries, weather_data_to_timeseries
 
 PASE_Logger()
 # Import of general parameters
 Loc_1 = YAML_Inputs_provider(file='Siguesol_loc.yaml', subpath='SCENARIOS').inputs
 # Import PV system and PV modules parameters
-AV_1 = YAML_Inputs_provider(file='AV_siguesol.yaml', subpath='AV_CENTRAL').inputs
+AV_1 = YAML_Inputs_provider(file='Example1_AV.yaml', subpath='AV_CENTRAL').inputs
 PV_module_1 = YAML_Inputs_provider(file='PV_module_SigueSOL.yaml', subpath=os.path.join('HARDWARE','PV_MODULES')).inputs
 crop_config = YAML_Inputs_provider(file='grassim_example.yml', subpath=os.path.join('CROPS', 'config')).inputs
 PV_params_dict = Inputs_aggregator([AV_1, PV_module_1]).aggregated_inputs
@@ -104,11 +107,11 @@ L.get_light_maps(Sun_positions_samp.solar_vector,
 # Integration of irradiation along days
 L.get_daily_irradiation_map(Sun_positions_samp.SP,
                             Light_instance.data)
-
+"""
 L.visualize_direct_light_map(1)
 L.visualize_diffuse_light_map()
 L.visualize_daily_irrad_map(2009, 150)
-
+"""
 #DiffuseGround = L.Get_diffuse_map_byFlag(Flags=["wheat","corn"])
 #DirectGround = L.Get_direct_map_byFlag(Flags=["crop"])
 """
@@ -210,18 +213,11 @@ PV_central.get_several_years_of_electricity_production(Sun_positions_complete, L
 ### CROP MODEL
 #Temporary line, this parameter (option_2D) should be in SCENARIOS input files (general parameters)
 option_2D = 1 # 0 pour pas de spatialisation et 1 pour une spatialisation du modèle de culture
-agro_results = run_crop_simu(crop_config, option_2D, WD.nyears_daily_data,
-                                     L.daily_irr_spat,
-                                     Loc_1)
+data, dates = irradiance_to_timeseries(L.daily_irr_spat)
+wd, dates = weather_data_to_timeseries(WD.nyears_daily_data)
+data.update(wd)
+timeseries = TimeSeriesInputs(data, dates)
 
+modular_config = cfg_file=os.path.join('INPUTS','CROPS', 'MODULAR_FRAMEWORK', 'config', 'test_config_pase.yaml')
 
-if crop_config['CropModel'] == ('simple' or 'stics'):
-    visualize_map_of_a_variable(crop_config, agro_results, 'Fresh_yield',
-                                PV_1_3Dconfig.PV_central_PD, M, 2008, 
-                                MM_DD='10-10', unit='g/m²')
-    save_csv('mean_data.csv', agro_results, ['Dry_yield', 'Biomass'])
-else:
-    visualize_map_of_a_variable(crop_config, agro_results,'BM',
-                                PV_1_3Dconfig.PV_central_PD, M, 2008,
-                                MM_DD='10-10', unit='t/ha')
-    save_csv('mean_data.csv', agro_results, ['BM'])
+agro_results = run_simulation(modular_config, timeseries)
