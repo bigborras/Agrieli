@@ -51,25 +51,25 @@ class SimulationEngine:
         
     # -------------- prepare simulation ----------------------------
     def initialize(self):
+        # -------- Register initial variables --------
         self.state.register(name="timestep", unit=ureg.dimensionless, init=0, shape=(1))
         for var_name, init in self.cfg.inits.items():
             self.state.register(name=var_name, unit=init.units, init=init.magnitude)
             
+        # --------------- load modules ---------------
         self.modules  = self._load_modules(self.cfg.modules)
-        self._order_modules()  # dependency graph
+        self._order_modules()
         
+        # ----------- load time variables ------------
         dt_seconds = self.cfg.dt.to("seconds").magnitude
         self.dt_np = np.timedelta64(int(dt_seconds), "s")  # store it for reuse
         self.nsteps = int((self.cfg.end - self.cfg.start) // self.dt_np) + 1
         self.time = self.cfg.start
-        self.data = {'date':[]} # output dictionnary
         
         for mod in self.modules:
             mod.initialize(self.state)
             
-        for var in self.cfg.variables_to_save:
-            self.data[var] = []
-            
+        # ----- check variables to save validity ------
         if self.cfg.variables_to_save:
             valid_vars = []
             for var in self.cfg.variables_to_save:
@@ -78,6 +78,11 @@ class SimulationEngine:
                 else:
                     valid_vars.append(var)
             self.cfg.variables_to_save = valid_vars
+        
+        # ------- initialize output dictionnary -------
+        self.data = {'date':[]} 
+        for var in self.cfg.variables_to_save:
+            self.data[var] = []
             
     # -------------- main loop -------------------------------------
     def run(self):
