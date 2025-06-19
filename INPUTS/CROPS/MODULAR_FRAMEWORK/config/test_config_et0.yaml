@@ -1,0 +1,19 @@
+simulation: from pase
+  
+inits:
+  biomass:
+    value: 100.0
+    unit: kg/ha
+  leaf_area_index:
+    value: 3
+    unit:
+
+modules:
+  - path: MODULES.CROPS.MODULAR_FRAMEWORK.modules.simple.ET0.ET0
+    params:
+      alt: 100 * meter
+      lat: 45 * dimensionless
+      soil_albedo: 0.2 * dimensionless
+      
+variables_to_save:
+  - ET0

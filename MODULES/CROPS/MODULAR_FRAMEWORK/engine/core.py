@@ -49,12 +49,27 @@ class SimulationEngine:
         self.timeseries_inputs = timeseries_inputs
         self.input_vars = set(timeseries_inputs.data.keys()) if timeseries_inputs else set()
         
-        self.state.register(name="timestep", unit=ureg.dimensionless, init=0, shape=())
-        for var_name, init in cfg.inits.items():
+    # -------------- prepare simulation ----------------------------
+    def initialize(self):
+        self.state.register(name="timestep", unit=ureg.dimensionless, init=0, shape=(1))
+        for var_name, init in self.cfg.inits.items():
             self.state.register(name=var_name, unit=init.units, init=init.magnitude)
             
-        self.modules  = self._load_modules(cfg.modules)
+        self.modules  = self._load_modules(self.cfg.modules)
         self._order_modules()  # dependency graph
+        
+        dt_seconds = self.cfg.dt.to("seconds").magnitude
+        self.dt_np = np.timedelta64(int(dt_seconds), "s")  # store it for reuse
+        self.nsteps = int((self.cfg.end - self.cfg.start) // self.dt_np) + 1
+        self.time = self.cfg.start
+        self.data = {'date':[]} # output dictionnary
+        
+        for mod in self.modules:
+            mod.initialize(self.state)
+            
+        for var in self.cfg.variables_to_save:
+            self.data[var] = []
+            
         if self.cfg.variables_to_save:
             valid_vars = []
             for var in self.cfg.variables_to_save:
@@ -63,20 +78,6 @@ class SimulationEngine:
                 else:
                     valid_vars.append(var)
             self.cfg.variables_to_save = valid_vars
-                    
-        dt_seconds = cfg.dt.to("seconds").magnitude
-        self.dt_np = np.timedelta64(int(dt_seconds), "s")  # store it for reuse
-        self.nsteps = int((cfg.end - cfg.start) // self.dt_np)
-        self.time = cfg.start
-        self.data = {'date':[]}
-        
-    # -------------- prepare simulation ----------------------------
-    def initialize(self):
-        for var in self.cfg.variables_to_save:
-            self.data[var] = []
-            
-        for mod in self.modules:
-            mod.initialize(self.state)
             
     # -------------- main loop -------------------------------------
     def run(self):

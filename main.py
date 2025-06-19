@@ -218,6 +218,6 @@ wd, dates = weather_data_to_timeseries(WD.nyears_daily_data)
 data.update(wd)
 timeseries = TimeSeriesInputs(data, dates)
 
-modular_config = cfg_file=os.path.join('INPUTS','CROPS', 'MODULAR_FRAMEWORK', 'config', 'test_config_pase.yaml')
+modular_config = cfg_file=os.path.join('INPUTS','CROPS', 'MODULAR_FRAMEWORK', 'config', 'test_config_et0.yaml')
 
 agro_results = run_simulation(modular_config, timeseries)

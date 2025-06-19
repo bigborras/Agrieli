@@ -1,4 +1,5 @@
 import numpy as np
+from MODULES.CROPS.MODULAR_FRAMEWORK.run_simulation import ureg, Q_
 
 def irradiance_to_timeseries(pase_irradiance):
     years = list(pase_irradiance.keys())
@@ -13,33 +14,44 @@ def irradiance_to_timeseries(pase_irradiance):
 
     for year in years:
         yearly_data = pase_irradiance[year]  # shape: (n_cells, n_days)
-        yearly_data = yearly_data.T          # shape: (n_days, n_cells)
         irradiance_list.append(yearly_data)
 
-    data = np.vstack(irradiance_list)        # shape: (n_total_days, n_cells)
+    irradiance_array = np.hstack(irradiance_list)        # shape: (n_total_days, n_cells)
 
-    return {'irradiance': data}, dates
+    data = {
+        'irradiance': Q_(irradiance_array, ureg.megajoule / ureg.meter**2 / ureg.day)
+    }
+
+    return data, dates
+
+weather_units = {
+    'Daily_rad': ureg.megajoule / ureg.meter**2 / ureg.day,
+    'Avg_temp': ureg.degC,
+    'Min_temp': ureg.degC,
+    'Max_temp': ureg.degC,
+    'Rain': ureg.millimeter / ureg.day,
+    'Avg_WS_2m': ureg.meter / ureg.second,
+    'Vap_press': ureg.hectopascal
+}
 
 def weather_data_to_timeseries(pase_weather_data):
     years = list(pase_weather_data.keys())
 
     dates = []
-    data_dict = {}
+    raw_data = {var: [] for var in weather_units.keys()}
 
     for year in years:
-        df = pase_weather_data[year].sort_index()  # Ensure chronological order
+        df = pase_weather_data[year].sort_index()
         dates.extend(df.index.to_list())
 
-        for col in df.columns:
-            if col not in data_dict:
-                data_dict[col] = []
-            data_dict[col].append(df[col].values)
+        for var in raw_data:
+            raw_data[var].append(df[var].values)
 
-    # Concatenate values across years for each variable
-    for var in data_dict:
-        data_dict[var] = np.concatenate(data_dict[var], axis=0)
+    data = {
+        var: Q_(np.concatenate(raw_data[var]), unit)
+        for var, unit in weather_units.items()
+    }
 
     dates = np.array(dates, dtype='datetime64[D]')
-
-    return data_dict, dates
+    return data, dates
     
