@@ -29,7 +29,7 @@ PASE_Logger()
 Loc_1 = YAML_Inputs_provider(file='Example1_loc.yaml', subpath='SCENARIOS').inputs
 # Import PV system and PV modules parameters
 AV_1 = YAML_Inputs_provider(file='Example1_AV.yaml', subpath='AV_CENTRAL').inputs
-PV_module_1 = YAML_Inputs_provider(file='Example1_PV_Module.yaml', subpath=os.path.join('HARDWARE','PV_MODULES')).inputs
+PV_module_1 = YAML_Inputs_provider(file='PV_Module_bifacial.yaml', subpath=os.path.join('HARDWARE','PV_MODULES')).inputs
 crop_config = YAML_Inputs_provider(file='simple_example.yml', subpath=os.path.join('CROPS', 'config')).inputs
 PV_params_dict = Inputs_aggregator([AV_1, PV_module_1]).aggregated_inputs
 
@@ -63,7 +63,7 @@ Sun_positions_complete = Sun_positions(Loc_1['Latitude'],
 # Instantiation of the 3D PV central
 PV_1_3Dconfig = PV_Configuration_3D(PV_params_dict,
                                     Sun_positions_samp.solar_vector,
-                                    visualization=True)  # !!!! Problem with rotation angle that are negative
+                                    visualization=False)  # !!!! Problem with rotation angle that are negative
 
 # Initiation of the object containing points of interest to compute light
 M = Mesh()
@@ -90,12 +90,13 @@ L.get_light_maps(Sun_positions_samp.solar_vector,
                  Sun_P_map_to_visualize=3)
 
 # Integration of irradiation along days
-L.get_daily_irradiation_map(Sun_positions_samp.SP, Light_instance.data, True,
+L.get_daily_irradiation_map(Sun_positions_samp.SP, Light_instance.data,
+                            False,
                             2005, 5)
 
-L.visualize_direct_light_map(1)
-L.visualize_diffuse_light_map()
-L.visualize_daily_irrad_map(2007, 150)
+# L.visualize_direct_light_map(1)
+# L.visualize_diffuse_light_map()
+# L.visualize_daily_irrad_map(2007, 150)
 
 
 ##############
@@ -106,7 +107,7 @@ L.visualize_daily_irrad_map(2007, 150)
 PV_central = PV_Production(PV_params_dict)
 PV_central.get_several_years_of_electricity_production(Sun_positions_complete, Light_instance.data, WD.nyears_data)
 
-for _ in ['2005', '2006', '2007']:
+for _ in ['2005']:
     PV_prod = PV_central.production[_]
     print(f'PV production for year {_}: {PV_prod["P_central"].sum():.2f} MW·h')
 

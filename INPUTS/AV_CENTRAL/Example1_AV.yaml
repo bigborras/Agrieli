@@ -23,7 +23,7 @@ RepetitionDistanceOfPanelsY:
    Unit: meters [m]
    Definition: Length between the repetition of 2 panels on the y axis of one block of panels
 RotationAxisNumber:
-   Value: 0
+   Value: 1
    Type: integer
    Limit: [0, 1]
    Unit: dimensionless [-]
@@ -71,7 +71,7 @@ TwoFacetsRelativePosition:
    Units: meters
    Definition: If you have to construct a PV geometry with modules having 2 facets (often 1 oriented east and the other west), it is the horizontal relative position of the panels potential rotation axis and the centre of the module with 2 facets. If there is not 2 facets, set this parameter to 0.
 CentralAzimut:
-   Value: 90
+   Value: 0
    Type: float
    Limit: [0,360]
    Unit: degrees [°]
