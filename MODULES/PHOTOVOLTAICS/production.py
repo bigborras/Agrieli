@@ -307,21 +307,28 @@ class PV_Production:
         return tiltY
 
     def get_shading_factor(self, sun_vect_cc, tiltY):
-        
         # Teta_r is the sun elevation in the plane perpendicular to the 
         # rotation axis of the blocks of panels
-        
-        # Don't take into account the possibility to have an area with a slope 
+
+        # Doesn't take into account the possibility to have an area with a slope
         # perpendicular to the rotation axis or a slope of the rotation axis
-        
+
         teta_r_front = np.arctan(sun_vect_cc[:,2]/sun_vect_cc[:,0])
+        teta_r_rear = - np.arctan(sun_vect_cc[:, 2]/sun_vect_cc[:, 0])
+
+        # NaN when sun is below horizontal
         teta_r_front[sun_vect_cc[:,2]<0] = 'NaN'
-        teta_r_front[sun_vect_cc[:,0]<0] = 'NaN'
-        
-        teta_r_rear = - np.arctan(sun_vect_cc[:,2]/sun_vect_cc[:,0])
-        teta_r_rear[sun_vect_cc[:,2]<0] = 'NaN'
-        teta_r_rear[sun_vect_cc[:,0]>0] = 'NaN'
-                       
+        teta_r_rear[sun_vect_cc[:, 2] < 0] = 'NaN'
+
+        # Handle cases when sun_vect_cc x component < 0
+        if self.n_rot_axis == 0:
+            teta_r_front[sun_vect_cc[:, 0] < 0] = 'NaN'
+            teta_r_rear[sun_vect_cc[:, 0] > 0] = 'NaN'
+        else:
+            teta_r_front[sun_vect_cc[:, 0] < 0] = \
+                -teta_r_front[sun_vect_cc[:, 0] < 0]
+            teta_r_rear[:] = 'NaN'
+
         one = np.ones((len(tiltY)))
             
         delta_H_h_l = (np.sin(tiltY)*self.block_dim_x)                    # Height difference between highest point of one panel and the lowest point of the panel just next to it
