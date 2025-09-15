@@ -330,32 +330,31 @@ class PV_Production:
             teta_r_rear[:] = 'NaN'
 
         one = np.ones((len(tiltY)))
-            
+
         delta_H_h_l = (np.sin(tiltY)*self.block_dim_x)                    # Height difference between highest point of one panel and the lowest point of the panel just next to it
         delta_L_h_l_front = (self.block_space_x*one)-(np.cos(tiltY)*
                                                       self.block_dim_x)        # Distance between the highest point of one panel and the lowest point of the panel just next to it
         delta_L_h_l_rear = (self.block_space_x*one)+(np.cos(tiltY)*
-                                                      self.block_dim_x)
-        
+                                                     self.block_dim_x)
+
         sun_elev_treshold_front = np.arctan(delta_H_h_l/delta_L_h_l_front)     # Sun elevation at which shade factor reaches 0, which is the min value of shade factor
         sun_elev_treshold_rear = np.arctan(delta_H_h_l/delta_L_h_l_rear)
-            
+
         shade_factor_max = one                                                 # Max value of the shade factor
-            
+
         m_front = -shade_factor_max/sun_elev_treshold_front                    # Angular coefficient of the linear equation
         m_rear = -shade_factor_max/sun_elev_treshold_rear
-            
+
         p = shade_factor_max                                                   # y-intercept
-            
+
         SF_front = m_front*teta_r_front + p                               # Linear equation
         SF_rear = m_rear*teta_r_rear + p
-                
+
         SF_front[np.isnan(teta_r_front)] = 1                              # When sun elevation is < 0 or the sun on the other side of the panel face ==> SF = 1
         SF_rear[np.isnan(teta_r_rear)] = 1
-        
+
         SF_front[np.where(teta_r_front>sun_elev_treshold_front)] = 0      # When sun elevation is > treshold, then the SF is nul
-        SF_rear[np.where(teta_r_rear>sun_elev_treshold_rear)] = 0  
-        
+        SF_rear[np.where(teta_r_rear>sun_elev_treshold_rear)] = 0
+
         return SF_front, SF_rear
-         
-        
+
