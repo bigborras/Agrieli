@@ -139,7 +139,7 @@ class PV_Production:
                                                              light['Ai'].to_numpy(),
                                                              light['f'].to_numpy(),
                                                              SF_r,
-                                                             tiltY)
+                                                             tiltY-180)
             
         else:
             GTI_rear = np.zeros(len(sun_vect))
