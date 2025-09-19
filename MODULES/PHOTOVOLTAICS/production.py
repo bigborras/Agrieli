@@ -327,7 +327,6 @@ class PV_Production:
         else:
             teta_r_front[sun_vect_cc[:, 0] < 0] = \
                 -teta_r_front[sun_vect_cc[:, 0] < 0]
-            teta_r_rear[:] = 'NaN'
 
         one = np.ones((len(tiltY)))
 
