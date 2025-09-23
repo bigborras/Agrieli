@@ -1,5 +1,8 @@
 import pyvista as pv
 import numpy as np
+import os
+
+
 
 length_m     = 1.0
 side_m       = 0.05
@@ -71,10 +74,11 @@ for g in groups[1:]:
 
 ground = pv.Plane(center=(0,0,ground_z), direction=(0,0,1), i_size=10.0, j_size=10.0)
 
-pl = pv.Plotter()
-pl.add_mesh(ground, color="#d0d0d0", lighting=True)
-pl.add_mesh(rotated_all, color="lightgrey", lighting=True)
-pl.add_mesh(feet_all, color="lightgrey", lighting=True)
-pl.add_axes()
-pl.camera_position = "xz"
-pl.show()
+if os.environ.get("CI")!="true":
+    pl = pv.Plotter()
+    pl.add_mesh(ground, color="#d0d0d0", lighting=True)
+    pl.add_mesh(rotated_all, color="lightgrey", lighting=True)
+    pl.add_mesh(feet_all, color="lightgrey", lighting=True)
+    pl.add_axes()
+    pl.camera_position = "xz"
+    pl.show()
