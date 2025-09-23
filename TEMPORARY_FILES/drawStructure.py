@@ -58,7 +58,11 @@ def make_group(x_offset=0.0, end=False):
 
     return rotated, feet
 
-groups = [make_group(i * group_offset, end=(i == n_groups - 1)) for i in range(n_groups)]
+def build_all_groups(n_groups: int, group_offset: float = 1.0):
+    groups = [make_group(i * group_offset, end=(i == n_groups - 1)) for i in range(n_groups)]
+    return groups
+
+groups = build_all_groups(n_groups, group_offset)
 rotated_all = groups[0][0]
 feet_all = groups[0][1]
 for g in groups[1:]:
