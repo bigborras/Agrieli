@@ -5,7 +5,7 @@ NumberOfPanelsX:
    Unit: dimensionless [-]
    Definition: Number of panels on the x axis in one block of panels (x axis being the second potential axis of rotation of the block of panels)
 NumberOfPanelsY:
-   Value: 4
+   Value: 8
    Type: integer
    Limit: [1, 1000]
    Unit: dimensionless [-]
@@ -23,7 +23,7 @@ RepetitionDistanceOfPanelsY:
    Unit: meters [m]
    Definition: Length between the repetition of 2 panels on the y axis of one block of panels
 RotationAxisNumber:
-   Value: 0
+   Value: 1
    Type: integer
    Limit: [0, 1]
    Unit: dimensionless [-]
