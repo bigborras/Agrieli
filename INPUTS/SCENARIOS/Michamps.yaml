@@ -25,7 +25,7 @@ Altitude:
    Unit: meters [m]
    Definition: Altitude of the location
 WeatherDataOption:
-   Value: 1
+   Value: 2
    Type: integer
    Limit: [1, 2]
    Unit: dimensionless [-]
@@ -89,13 +89,13 @@ DiffuseSkyType:
                to derive the sky type from weather data.
                "Uniform" assumes uniform radiance distribution (faster but less accurate).
 Xmin_InterestZone:
-   Value: 0
+   Value: -1
    Type: float
    Limit: [-2000, 2000]
    Unit: meters [m]
    Definition: Minimal x coordinates of the zone of interest for the light and crop modelling
 Xmax_InterestZone:
-   Value: 0
+   Value: 1
    Type: float
    Limit: [-2000, 2000]
    Unit: meters [m]
@@ -107,13 +107,13 @@ dX_InterestZone:
    Unit: meters [m]
    Definition: Increment in the x coordinates of the zone of interest for the light and crop modelling
 Ymin_InterestZone:
-   Value: 0
+   Value: -1
    Type: float
    Limit: [-2000, 2000]
    Unit: meters [m]
    Definition: Minimal y coordinates of the zone of interest for the light and crop modelling
 Ymax_InterestZone:
-   Value: 0
+   Value: 1
    Type: float
    Limit: [-2000, 2000]
    Unit: meters [m]

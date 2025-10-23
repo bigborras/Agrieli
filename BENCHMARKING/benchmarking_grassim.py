@@ -116,7 +116,7 @@ L.get_light_maps(Sun_positions_samp.solar_vector,
 # Integration of irradiation along days
 L.get_daily_irradiation_map(Sun_positions_samp.SP, Light_instance.data,
                             visualization=True,
-                            year=2005, julian_day=5)
+                            year=Loc_1['SimulationStartingYear'], julian_day=5)
 
 L.visualize_direct_light_map(1)
 L.visualize_diffuse_light_map(10)
@@ -144,7 +144,7 @@ agro_results = run_crop_simu(crop_config, option_2D, WD.nyears_daily_data,
 
 if crop_config['CropModel'] == ('simple' or 'stics'):
     visualize_map_of_a_variable(crop_config, agro_results, 'Fresh_yield',
-                                PV_1_3Dconfig.PV_central_PD, M, 2008,
+                                PV_1_3Dconfig.PV_central_PD, M, Loc_1['SimulationStartingYear'],
                                 MM_DD='10-10', unit='g/m²')
     save_csv('mean_data.csv', agro_results, ['Dry_yield', 'Biomass'])
 else:
@@ -152,7 +152,7 @@ else:
                                 PV_1_3Dconfig.PV_central_PD, M, Loc_1['SimulationStartingYear'],
                                 MM_DD='10-10', unit='t/ha')
     save_csv('mean_data_dates.csv', agro_results, ['BM','BMGV','BMGR','BMDV', 'BMDR','exported_BM', 'exported_N', 'exported_digestibleOM',
-                                                   'fert_min','fert_org','mineralization','immobilization','W','N_leached','N_from_rain','N2Oemisson'
+                                                   'fert_min','fert_org','mineralization','immobilization','W','N_leached','N_from_rain','N2Oemisson',
                                                    'GRO','fT','fPARi','fW','AET','ST','FNA','SEA','RNC','fN',
                                                    'N_supply','N_demand', 'N_uptake', 'sward_height','FNH','PropNplant',
                                                    'NGV','NGR','NDV','NDR'])

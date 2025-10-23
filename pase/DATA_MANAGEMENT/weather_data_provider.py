@@ -64,12 +64,12 @@ class Weather_data:
     def get_n_years_WD_from_csvfile(self, file):
         
         WD = pd.read_csv(os.path.join('INPUTS', 'WEATHER_FILES', file + '.csv'),
-                         delimiter=',')
+                         delimiter=';')
         new_index = pd.date_range("01-01-" + str(self.sim_starting_year)
                                   + " 00:00:00",
                                   "31-12-" + str(self.sim_ending_year)
-                                  + " 23:45:00",
-                                  freq='15Min')
+                                  + " 23:00:00",
+                                  freq='H')
         WD = WD.set_index(new_index)
 
         for year in range(self.sim_starting_year, self.sim_ending_year+1):
