@@ -7,6 +7,7 @@
 
 import numpy as np
 import pandas as pd
+import os
 from scipy.spatial.transform import Rotation as R
 
 class PV_Production:
@@ -24,6 +25,9 @@ class PV_Production:
         
         self.n_rot_axis = inputs['RotationAxisNumber']
         self.tiltY = inputs['TiltY']
+        self.tracking_control = inputs['Tracking_control']
+        self.vector_file = inputs['Tracking_control_vector_file']
+        self.inclination_limit = inputs['Inclination_limit']*np.pi/180
         
         #Temporary line
         #self.slope_in_rot_axis_direction = 0
@@ -53,6 +57,7 @@ class PV_Production:
                 app_zenith = SP.sp_nonleapY['apparent_zenith'].to_numpy()
             
             tiltY, sv_CC = self.get_tiltY_along_time(sun_vect)
+            self.tiltY = tiltY
             SF_front, SF_rear = self.get_shading_factor(sv_CC, tiltY)
             
             #Temporary lines !!!!!!!
@@ -235,21 +240,47 @@ class PV_Production:
     
     def get_tiltY_along_time(self, sun_vect):
         
+        sun_vect_central_coord = self.get_sun_vect_in_central_coord(sun_vect)
+        
         if self.n_rot_axis == 0:
             
-            tiltY = self.tiltY*np.ones((len(sun_vect[:,0])))             
-            sun_vect_central_coord = self.get_sun_vect_in_central_coord(sun_vect)
+            tiltY = self.tiltY*np.ones((len(sun_vect[:,0])))
                         
         elif self.n_rot_axis == 1:
             
-            sun_vect_central_coord = self.get_sun_vect_in_central_coord(sun_vect)
-            true_tracking_angle = self.get_true_tracking_angle(sun_vect_central_coord)
-            backT_corr_angle = self.get_backT_corr_angle(true_tracking_angle)
-            tiltY_corrected = self.get_corrected_tracking_angle(true_tracking_angle,
-                                                                 backT_corr_angle)
-            tiltY_limited = self.get_limitated_angle(tiltY_corrected)
-            tiltY = tiltY_limited*180/np.pi
+            if self.tracking_control == 0 or self.tracking_control == 1:
+                
+                true_tracking_angle = self.get_true_tracking_angle(sun_vect_central_coord)
+                backT_corr_angle = self.get_backT_corr_angle(true_tracking_angle)
+                tiltY_corrected = self.get_corrected_tracking_angle(true_tracking_angle,
+                                                                     backT_corr_angle)
+                tiltY = tiltY_corrected
+                
+                if self.tracking_control == 1:
+                    
+                    vector = pd.read_csv(os.path.join('INPUTS', 'AV_CENTRAL',
+                                                      self.vector_file + '.csv'),
+                                         delimiter = ',|;')
+                    vector = np.array(vector['Tilt'])
+                    
+                    ind_0 = np.where(vector==0)
+                    ind_1 = np.where(vector==1)
+                    antitracking_sign = np.ones(len(true_tracking_angle))*np.pi/2
+                    neg = np.where(true_tracking_angle>=0)
+                    antitracking_sign[neg] = -antitracking_sign[neg]
+                    tiltY[ind_0] = true_tracking_angle[ind_0] + antitracking_sign[ind_0]
+                    tiltY[ind_1] = tiltY_corrected[ind_1]
             
+                tiltY_limited = self.get_limitated_angle(tiltY_corrected)
+                tiltY = tiltY_limited*180/np.pi
+                
+            else:
+                vector = pd.read_csv('INPUTS/AV_CENTRAL/' + self.vector_file + '.csv',
+                                     delimiter = ',|;')
+                tiltY = np.array(vector['Tilt'])
+                #tiltY_limited = self.get_limitated_angle(tiltY*np.pi/180)  # A voir si on vérifie que les inclinaisons données par l'utilisateurs ne dépassent pas le limitation angle
+                #tiltY = tiltY_limited*180/np.pi
+                
         return tiltY, sun_vect_central_coord
             
     
@@ -299,10 +330,10 @@ class PV_Production:
     
     def get_limitated_angle(self, tiltY):
        
-        ind = np.where(tiltY>np.pi/2)
-        tiltY[ind] = 0
-        ind = np.where(tiltY<-np.pi/2)
-        tiltY[ind] = 0
+        ind = np.where(tiltY>self.inclination_limit)
+        tiltY[ind] = self.inclination_limit
+        ind = np.where(tiltY<-self.inclination_limit)
+        tiltY[ind] = -self.inclination_limit
                
         return tiltY
 
