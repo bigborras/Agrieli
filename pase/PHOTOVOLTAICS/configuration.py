@@ -111,8 +111,8 @@ class PV_Configuration_3D:
         PV_block_PD, xyz_block = self.create_block_of_panels(first_panel)
         
         if self.rot_axis_nbr == 0:
+            PV_block_PD = self.rotation_1st_axis(PV_block_PD, PV_i['TiltY'])
             self.tilt = PV_i['TiltY']
-            PV_block_PD = self.rotation_1st_axis(PV_block_PD)
             self.PV_central_PD, self.PV_central_MB = self.create_central(PV_block_PD,
                                                                          first_panel,
                                                                          xyz_block)
@@ -214,13 +214,13 @@ class PV_Configuration_3D:
         
         return PV_block_polydata, xyz
         
-    def rotation_1st_axis(self, PV_polydata_or_multiblock, center=None):
+    def rotation_1st_axis(self, PV_polydata_or_multiblock, tilt, center=None):
         if type(PV_polydata_or_multiblock) == pyV.core.pointset.PolyData:
-            PV_polydata_or_multiblock = PV_polydata_or_multiblock.rotate_y(self.tilt)
+            PV_polydata_or_multiblock = PV_polydata_or_multiblock.rotate_y(tilt)
         
         else:
             for i, panel in enumerate(PV_polydata_or_multiblock):
-                panel.rotate_y(self.tilt,center[i], inplace=True)
+                panel.rotate_y(tilt, center[i], inplace=True)
         
         return PV_polydata_or_multiblock 
         
