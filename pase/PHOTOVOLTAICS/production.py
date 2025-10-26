@@ -251,6 +251,7 @@ class PV_Production:
             if self.tracking_control == 0 or self.tracking_control == 1:
                 
                 true_tracking_angle = self.get_true_tracking_angle(sun_vect_central_coord)
+                self.TiltY_true_tracking = true_tracking_angle*180/np.pi
                 backT_corr_angle = self.get_backT_corr_angle(true_tracking_angle)
                 tiltY_corrected = self.get_corrected_tracking_angle(true_tracking_angle,
                                                                      backT_corr_angle)
@@ -319,6 +320,7 @@ class PV_Production:
         backT_corr_angle[value<1] = -np.sign(true_angle[value<1])*np.arccos(
                                                          (np.abs(np.cos(true_angle[value<1]-soil_angle[value<1])))/
                                                          (self.GCR_x*np.cos(soil_angle[value<1])))
+        self.test3 = backT_corr_angle
             
         return backT_corr_angle
     

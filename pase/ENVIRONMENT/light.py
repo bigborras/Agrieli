@@ -346,6 +346,8 @@ class Sun_positions_sampled:
         #Positions when the sun elevation is below the horizon are discarded to save computation ressources    
         self.SP = SP.loc[SP['elevation']>=0]
         
+        self.ind_daytime = np.where(np.array(SP['elevation'])>=0) 
+        
                 
    
             

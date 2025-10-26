@@ -7,6 +7,8 @@
 
 import pyvista as pyV
 import numpy as np
+import pandas as pd
+import os
 from pase.user_support_tools import prompt
 
 pyV.global_theme.allow_empty_mesh = True
@@ -78,7 +80,7 @@ class MultiBlock_PASE(pyV.MultiBlock):
 
 class PV_Configuration_3D:
     
-    def __init__(self, PV_i, sun_vector, visualization=False):
+    def __init__(self, PV_i, sun_vector, ind_day_time, visualization=False):
         
         PV_i = self.get_dict_default_parameters(PV_i)
         
@@ -100,6 +102,7 @@ class PV_Configuration_3D:
         
         self.two_facets_rel_position = PV_i['TwoFacetsRelativePosition']
         self.rot_axis_nbr = PV_i['RotationAxisNumber']
+        self.day_time_ind = ind_day_time
         
         self.visualization = visualization
         
@@ -118,7 +121,19 @@ class PV_Configuration_3D:
                                                                          xyz_block)
         else:
             self.PV_central_PD = []
-            self.get_tiltY_along_time(sun_vector)
+            
+            if PV_i['Tracking_control'] == 0 or PV_i['Tracking_control'] == 1:            
+                self.get_tiltY_along_time(sun_vector,
+                                          PV_i['Tracking_control'],
+                                          PV_i['Tracking_control_vector_file'],
+                                          PV_i['Inclination_limit'])
+                
+            else:
+                self.tiltY_along_time = np.array(pd.read_csv(os.path.join('INPUTS', 'AV_CENTRAL',
+                                                                          PV_i['Tracking_control_vector_file'] + '.csv'),
+                                                             delimiter = ';')['Tilt'])[self.day_time_ind]
+                #self.get_limitated_angle(PV_i['Inclination_limit'])  A voir si on vérifie que les inclinaisons données par l'utilisateurs ne dépassent pas le limitation angle
+                               
             counter_viz = 0
             for tilt in self.tiltY_along_time:
                 PV_block_tilted = self.rotation_1st_axis(PV_block_PD, tilt)
@@ -287,15 +302,30 @@ class PV_Configuration_3D:
             
         return PV_central_polydata, PV_central_multiblock
             
-    def get_tiltY_along_time(self, sun_vect):
+    def get_tiltY_along_time(self, sun_vect, tracking_control, vector_file, limit_angle):
                     
         sun_vect_central_coord = self.get_sun_vect_in_central_coord(sun_vect)
         true_tracking_angle = self.get_true_tracking_angle(sun_vect_central_coord)
         backT_corr_angle = self.get_backT_corr_angle(true_tracking_angle)
         tiltY_corrected = self.get_corrected_tracking_angle(true_tracking_angle,
                                                              backT_corr_angle)
-        tiltY_limited = self.get_limitated_angle(tiltY_corrected)
-        self.tiltY_along_time = tiltY_limited*180/np.pi
+        
+        self.tiltY_along_time = tiltY_corrected
+        
+        if tracking_control == 1:
+            vector = pd.read_csv(os.path.join('INPUTS', 'AV_CENTRAL', vector_file + '.csv'), delimiter = ';')
+            vector = np.array(vector['Tilt'])[self.day_time_ind]
+            
+            ind_0 = np.where(vector==0)
+            ind_1 = np.where(vector==1)
+            antitracking_sign = np.ones(len(true_tracking_angle))*np.pi/2
+            neg = np.where(true_tracking_angle>=0)
+            antitracking_sign[neg] = -antitracking_sign[neg]
+            self.tiltY_along_time[ind_0] = true_tracking_angle[ind_0] + antitracking_sign[ind_0]
+            self.tiltY_along_time[ind_1] = tiltY_corrected[ind_1]
+        
+        self.get_limitated_angle(limit_angle)
+        self.tiltY_along_time = self.tiltY_along_time*180/np.pi
         
     def get_sun_vect_in_central_coord(self, sun_vect):
         # Do not take into account the slope of the area and the slope of the 
@@ -329,7 +359,9 @@ class PV_Configuration_3D:
         backT_corr_angle[value<1] = (-np.sign(true_angle[value<1])
                                      *np.arccos((np.abs(np.cos(true_angle[value<1])))/
                                                          self.GCR_x))
-            
+        
+        self.test4 = backT_corr_angle
+        
         return backT_corr_angle
     
     def get_corrected_tracking_angle(self, true_T_angle, backT_corr_angle):
@@ -338,13 +370,11 @@ class PV_Configuration_3D:
                     
         return corrected_tiltY
     
-    def get_limitated_angle(self, tiltY):
+    def get_limitated_angle(self, limit_angle):
        
-        ind = np.where(tiltY>np.pi/3)
-        tiltY[ind] = np.pi/3
-        ind = np.where(tiltY<-np.pi/3)
-        tiltY[ind] = -np.pi/3
-               
-        return tiltY
+        ind = np.where(self.tiltY_along_time>limit_angle)
+        self.tiltY_along_time[ind] = limit_angle
+        ind = np.where(self.tiltY_along_time<-limit_angle)
+        self.tiltY_along_time[ind] = -limit_angle
         
         
