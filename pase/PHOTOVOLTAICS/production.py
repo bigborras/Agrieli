@@ -241,6 +241,7 @@ class PV_Production:
     def get_tiltY_along_time(self, sun_vect):
         
         sun_vect_central_coord = self.get_sun_vect_in_central_coord(sun_vect)
+        self.SVCC = sun_vect_central_coord
         
         if self.n_rot_axis == 0:
             
