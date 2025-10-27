@@ -305,7 +305,6 @@ class PV_Configuration_3D:
     def get_tiltY_along_time(self, sun_vect, tracking_control, vector_file, limit_angle):
                     
         sun_vect_central_coord = self.get_sun_vect_in_central_coord(sun_vect)
-        self.SVCC = sun_vect_central_coord
         true_tracking_angle = self.get_true_tracking_angle(sun_vect_central_coord)
         self.TiltY_true_tracking = true_tracking_angle*180/np.pi
         backT_corr_angle = self.get_backT_corr_angle(true_tracking_angle)
@@ -361,8 +360,6 @@ class PV_Configuration_3D:
         backT_corr_angle[value<1] = (-np.sign(true_angle[value<1])
                                      *np.arccos((np.abs(np.cos(true_angle[value<1])))/
                                                          self.GCR_x))
-        
-        self.test4 = backT_corr_angle
         
         return backT_corr_angle
     

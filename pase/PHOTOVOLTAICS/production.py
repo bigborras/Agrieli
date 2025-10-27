@@ -241,7 +241,6 @@ class PV_Production:
     def get_tiltY_along_time(self, sun_vect):
         
         sun_vect_central_coord = self.get_sun_vect_in_central_coord(sun_vect)
-        self.SVCC = sun_vect_central_coord
         
         if self.n_rot_axis == 0:
             
@@ -321,7 +320,6 @@ class PV_Production:
         backT_corr_angle[value<1] = -np.sign(true_angle[value<1])*np.arccos(
                                                          (np.abs(np.cos(true_angle[value<1]-soil_angle[value<1])))/
                                                          (self.GCR_x*np.cos(soil_angle[value<1])))
-        self.test3 = backT_corr_angle
             
         return backT_corr_angle
     
