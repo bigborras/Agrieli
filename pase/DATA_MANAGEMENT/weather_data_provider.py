@@ -73,7 +73,7 @@ class Weather_data:
         new_index = pd.date_range("01-01-" + str(self.sim_starting_year)
                                   + " 00:00:00",
                                   "31-12-" + str(self.sim_ending_year)
-                                  + " 23:45:00",
+                                  + " 23:59:59",
                                   freq=sampling_period)
 
         WD = WD.set_index(new_index)
@@ -401,7 +401,18 @@ class PvGis:
         if self._verbose:
             print("Request send")
 
-        res = requests.get(self.API_HOURLY_TIME_SERIES, params=payload)
+        try:
+            res = requests.get(self.API_HOURLY_TIME_SERIES, params=payload)
+        except requests.exceptions.ConnectionError as e:
+            msg = (f'{e} \nThe connection to the PVGIS server is down. '
+                   f'Either the PVGIS server is having issues, or you do not '
+                   f'have an internet connection. If you keep seeing this '
+                   f'message, run simulations with WeatherDataOption: 2 and '
+                   'provide a weather data csv file or wait for the PVGIS '
+                   'situation to be resolved.')
+            PASE_Logger(msg=msg,
+                        level='ERROR')
+            raise ConnectionError(msg)
 
         if self._verbose:
             print('Request:', res.url)
