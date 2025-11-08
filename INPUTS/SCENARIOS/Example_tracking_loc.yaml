@@ -49,7 +49,7 @@ SimulationStartingYear:
    Unit: dimensionless [-]
    Definition: Starting year of the simulation, PvGis has data starting in 2005.
 SimulationEndingYear:
-   Value: 2005
+   Value: 2006
    Type: integer
    Limit: [SimulationStartingYear, 2023]
    Unit: dimensionless [-]

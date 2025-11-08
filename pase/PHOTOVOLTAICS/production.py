@@ -9,10 +9,11 @@ import numpy as np
 import pandas as pd
 import os
 from scipy.spatial.transform import Rotation as R
+from pase.DATA_MANAGEMENT.helpers import get_sampling_period
 
 class PV_Production:
     
-    def __init__(self, inputs):
+    def __init__(self, inputs, sim_start_year, sim_end_year):
         
         self.bifaciality = inputs['Bifaciality']
         self.bifaciality_factor = inputs['Bifaciality_factor']
@@ -40,11 +41,15 @@ class PV_Production:
         
         self.GCR_x = (inputs['PanelDimensionX']*inputs['NumberOfPanelsX']/
                       self.block_space_x)
+        
+        self.sim_start_year = sim_start_year
+        self.sim_end_year = sim_end_year
             
     
     def get_several_years_of_electricity_production(self, SP, light, WD):
         
         self.production = {}
+        self.tiltY_along_time = {}
         
         for year in light.keys():
             
@@ -56,8 +61,9 @@ class PV_Production:
                 sun_vect = SP.sun_vect_nonleapY
                 app_zenith = SP.sp_nonleapY['apparent_zenith'].to_numpy()
             
-            tiltY, sv_CC = self.get_tiltY_along_time(sun_vect)
+            tiltY, sv_CC = self.get_tiltY_along_time(sun_vect, year)
             self.tiltY = tiltY
+            self.tiltY_along_time[year] = tiltY
             SF_front, SF_rear = self.get_shading_factor(sv_CC, tiltY)
             
             #Temporary lines !!!!!!!
@@ -238,7 +244,7 @@ class PV_Production:
         return panels_temp
     
     
-    def get_tiltY_along_time(self, sun_vect):
+    def get_tiltY_along_time(self, sun_vect, yr):
         
         sun_vect_central_coord = self.get_sun_vect_in_central_coord(sun_vect)
         
@@ -257,11 +263,20 @@ class PV_Production:
                                                                      backT_corr_angle)
                 tiltY = tiltY_corrected
                 
+                
                 if self.tracking_control == 1:
-                    
+                                       
                     vector = pd.read_csv(os.path.join('INPUTS', 'AV_CENTRAL',
                                                       self.vector_file + '.csv'),
-                                         delimiter = ',|;')
+                                         delimiter = ',|;', index_col=None, engine='python')
+                    
+                    new_index = pd.date_range("01-01-" + str(self.sim_start_year)
+                                              + " 00:00:00",
+                                              "31-12-" + str(self.sim_end_year)
+                                              + " 23:59:00",
+                                              freq=get_sampling_period(vector['Datetime'], format='%d-%m-%y %H:%M'))
+                    vector = vector.set_index(new_index)
+                    vector = vector.loc[vector.index.year==int(yr)]
                     vector = np.array(vector['Tilt'])
                     
                     ind_0 = np.where(vector==0)
@@ -277,7 +292,15 @@ class PV_Production:
                 
             else:
                 vector = pd.read_csv('INPUTS/AV_CENTRAL/' + self.vector_file + '.csv',
-                                     delimiter = ',|;')
+                                     delimiter = ',|;', index_col=None, engine='python')
+                
+                new_index = pd.date_range("01-01-" + str(self.sim_start_year)
+                                          + " 00:00:00",
+                                          "31-12-" + str(self.sim_end_year)
+                                          + " 23:59:00",
+                                          freq=get_sampling_period(vector['Datetime'], format='%d-%m-%y %H:%M'))
+                vector = vector.set_index(new_index)
+                vector = vector.loc[vector.index.year==int(yr)]
                 tiltY = np.array(vector['Tilt'])
                 #tiltY_limited = self.get_limitated_angle(tiltY*np.pi/180)  # A voir si on vérifie que les inclinaisons données par l'utilisateurs ne dépassent pas le limitation angle
                 #tiltY = tiltY_limited*180/np.pi

@@ -116,7 +116,7 @@ L.visualize_daily_irrad_map(2005, 5)
 ##############
 
 # PV production model
-PV_central = PV_Production(PV_params_dict)
+PV_central = PV_Production(PV_params_dict, Loc_1['SimulationStartingYear'], Loc_1['SimulationEndingYear'])
 PV_central.get_several_years_of_electricity_production(Sun_positions_complete, Light_instance.data, WD.nyears_data)
 
 # Crop model
