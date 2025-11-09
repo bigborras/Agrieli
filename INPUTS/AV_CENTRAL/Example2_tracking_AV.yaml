@@ -35,7 +35,7 @@ TiltY:
    Unit: degree [°]
    Definition: Tilt of the photovoltaic block around the y axis which would be the potential main axis of rotation
 Tracking_control:
-   Value: 2
+   Value: 1
    Type: integer
    Limit: [0, 2]
    Unit: dimensionless [-]
@@ -47,11 +47,11 @@ Inclination_limit:
    Unit: dimensionless [°]
    Definition: Limitation angle of the tracker
 Tracking_control_vector_file:
-   Value: custom_track
+   Value: anti_back
    Type: string
    Definition: Name of the file containing the tracking vector for balanced-tracking or custom-tracking if Tracking_control is respectively 1 or 2 (pay attention to the format it should have)
 Same_tracking_all_years:
-   Value: 0
+   Value: 1
    Type: integer
    Limit: [0, 1]
    Unit: dimensionless [-]

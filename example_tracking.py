@@ -67,21 +67,6 @@ Sun_positions_complete = Sun_positions(Loc_1['Latitude'],
                                        len(WD.nyears_data[str(Loc_1['SimulationStartingYear'])]),
                                        Loc_1['TimeZone'])
 
-## TO DELETE AFTER TESTS
-# Discrete sky model
-discrete_sky = ReinhartSky(MF=Loc_1['MF']).reinhart_patches
-
-# Computation of sun and light data
-Light_instance = Light(WD.nyears_data, Sun_positions_complete)
-
-# PV production model
-PV_central = PV_Production(PV_params_dict, Loc_1['SimulationStartingYear'], Loc_1['SimulationEndingYear'])
-PV_central.get_several_years_of_electricity_production(Sun_positions_complete, Light_instance.data, WD.nyears_data)
-
-## TO DELETE AFTER TESTS
-
-
-
 # Instantiation of the 3D PV central
 PV_1_3Dconfig = PV_Configuration_3D(PV_params_dict,
                                     Sun_positions_samp.solar_vector,

@@ -508,7 +508,10 @@ class Ray_casting_scene:
             difff_map = self.get_diffuse_mask(geometry)
             sv[0,:] = sun_P[time,:]
             dirrr_map = self.get_direct_mask(sv, geometry)
-            self.dir_mask[:, time] = dirrr_map[:,0]
+            if type(self.geometry) == dict:
+                self.dir_mask[:, time] = dirrr_map[:,0]
+            else:
+                self.dir_mask[:, time] = dirrr_map
             self.diffuse_mask[:, time, :] = difff_map
 
     def self_intercept(self,SourcePoints,intercept_points,id_rays_stopped,tol = 0.01):
