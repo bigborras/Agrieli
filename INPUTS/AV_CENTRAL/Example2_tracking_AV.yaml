@@ -50,6 +50,12 @@ Tracking_control_vector_file:
    Value: custom_track
    Type: string
    Definition: Name of the file containing the tracking vector for balanced-tracking or custom-tracking if Tracking_control is respectively 1 or 2 (pay attention to the format it should have)
+Same_tracking_all_years:
+   Value: 0
+   Type: integer
+   Limit: [0, 1]
+   Unit: dimensionless [-]
+   Definition: One non-leap year tracking control file to be used for all the years of the simulations, strategy for the 28th februray repeated for the 29th (1) or tracking control file containing all the years simulated with different strategies depending on the year (0)
 Height:
    Value: 1.22
    Type: float

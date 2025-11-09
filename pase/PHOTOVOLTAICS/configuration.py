@@ -10,6 +10,8 @@ import numpy as np
 import pandas as pd
 import os
 from pase.user_support_tools import prompt
+from pase.user_support_tools import PASE_Logger
+from pase.DATA_MANAGEMENT.helpers import get_sampling_period
 
 pyV.global_theme.allow_empty_mesh = True
 
@@ -80,7 +82,7 @@ class MultiBlock_PASE(pyV.MultiBlock):
 
 class PV_Configuration_3D:
     
-    def __init__(self, PV_i, sun_vector, ind_day_time, visualization=False):
+    def __init__(self, PV_i, sun_vector, ind_day_time, sim_start_year, sim_end_year, visualization=False):
         
         PV_i = self.get_dict_default_parameters(PV_i)
         
@@ -98,11 +100,15 @@ class PV_Configuration_3D:
         self.height = PV_i['Height']
         self.azimut = PV_i['CentralAzimut']
         self.GCR_x = (PV_i['PanelDimensionX']*PV_i['NumberOfPanelsX']/
-                      PV_i['RepetitionDistanceOfPVBlocksX'])
-        
+                      PV_i['RepetitionDistanceOfPVBlocksX'])        
         self.two_facets_rel_position = PV_i['TwoFacetsRelativePosition']
+        
         self.rot_axis_nbr = PV_i['RotationAxisNumber']
+        self.vector_file = PV_i['Tracking_control_vector_file']
+        self.same_track_all_years = PV_i['Same_tracking_all_years']
         self.day_time_ind = ind_day_time
+        self.sim_start_year = sim_start_year
+        self.sim_end_year = sim_end_year
         
         self.visualization = visualization
         
@@ -113,41 +119,52 @@ class PV_Configuration_3D:
             
         PV_block_PD, xyz_block = self.create_block_of_panels(first_panel)
         
+        
         if self.rot_axis_nbr == 0:
             PV_block_PD = self.rotation_1st_axis(PV_block_PD, PV_i['TiltY'])
             self.tilt = PV_i['TiltY']
             self.PV_central_PD, self.PV_central_MB = self.create_central(PV_block_PD,
                                                                          first_panel,
                                                                          xyz_block)
-        else:
-            self.PV_central_PD = []
             
+            
+        else:
             if PV_i['Tracking_control'] == 0 or PV_i['Tracking_control'] == 1:            
                 self.get_tiltY_along_time(sun_vector,
                                           PV_i['Tracking_control'],
                                           PV_i['Tracking_control_vector_file'],
-                                          PV_i['Inclination_limit']*np.pi/180)
-                
+                                          PV_i['Inclination_limit']*np.pi/180)                
             else:
-                self.tiltY_along_time = np.array(pd.read_csv(os.path.join('INPUTS', 'AV_CENTRAL',
-                                                                          PV_i['Tracking_control_vector_file'] + '.csv'),
-                                                             delimiter = ';')['Tilt'])[self.day_time_ind]
-                #self.get_limitated_angle(PV_i['Inclination_limit'])  A voir si on vérifie que les inclinaisons données par l'utilisateurs ne dépassent pas le limitation angle
-                               
-            counter_viz = 0
-            for tilt in self.tiltY_along_time:
-                PV_block_tilted = self.rotation_1st_axis(PV_block_PD, tilt)
-                PV_central, PV_central_mb = self.create_central(PV_block_tilted)
-                self.PV_central_PD.append(PV_central)
+                self.tiltY_along_time, self.tiltY_along_time_years = self.get_tiltY_from_external_file()
+                
+            if self.same_track_all_years == 1:
+                self.PV_central_PD = []
+                self.loop_on_the_tilts_along_time(self.tiltY_along_time, PV_block_PD)
+            else:
+                PV_central_PD_years = {}
+                for yr in range(self.sim_start_year, self.sim_end_year+1, 1):
+                    self.PV_central_PD = []
+                    self.loop_on_the_tilts_along_time(self.tiltY_along_time_years[str(yr)], PV_block_PD)
+                    PV_central_PD_years[str(yr)] = self.PV_central_PD
+                self.PV_central_PD = PV_central_PD_years
+                        
+                        
+    def loop_on_the_tilts_along_time(self, tiltY_a_t, PV_block_PD):
+        
+        counter_viz = 0
+        for tilt in tiltY_a_t:
+            PV_block_tilted = self.rotation_1st_axis(PV_block_PD, tilt)
+            PV_central, PV_central_mb = self.create_central(PV_block_tilted)
+            self.PV_central_PD.append(PV_central)
 
-                if self.visualization:
-                    counter_viz += 1
-                # Prompt : keep showing PV structure ?
-                if counter_viz % 3 == 0 and self.visualization:
-                    counter_viz += 1
-                    resp = prompt('Keep showing PV structures ? y/[n]', valid=('y', 'n'), default='n')
-                    if resp == 'n':
-                        self.visualization = False
+            if self.visualization:
+                counter_viz += 1
+            # Prompt : keep showing PV structure ?
+            if counter_viz % 3 == 0 and self.visualization:
+                counter_viz += 1
+                resp = prompt('Keep showing PV structures ? y/[n]', valid=('y', 'n'), default='n')
+                if resp == 'n':
+                    self.visualization = False
             
     #Set default parameters in the dict, this avoid error of missing key
     def get_dict_default_parameters(self, PV_i):
@@ -314,16 +331,60 @@ class PV_Configuration_3D:
         self.tiltY_along_time = tiltY_corrected
         
         if tracking_control == 1:
-            vector = pd.read_csv(os.path.join('INPUTS', 'AV_CENTRAL', vector_file + '.csv'), delimiter = ';')
-            vector = np.array(vector['Tilt'])[self.day_time_ind]
+            vctr, vctr_years = self.get_tiltY_from_external_file()
             
-            ind_0 = np.where(vector==0)
-            ind_1 = np.where(vector==1)
-            antitracking_sign = np.ones(len(true_tracking_angle))*np.pi/2
-            neg = np.where(true_tracking_angle>=0)
-            antitracking_sign[neg] = -antitracking_sign[neg]
-            self.tiltY_along_time[ind_0] = true_tracking_angle[ind_0] + antitracking_sign[ind_0]
-            self.tiltY_along_time[ind_1] = tiltY_corrected[ind_1]
+            if self.same_track_all_years == 1:
+                self.apply_balanced_tracking(vctr, true_tracking_angle, tiltY_corrected, limit_angle)
+            else:
+                count = 0
+                self.tiltY_along_time_years = {}
+                for yr in range(self.sim_start_year, self.sim_end_year+1, 1):
+                    self.apply_balanced_tracking(vctr_years[str(yr)], true_tracking_angle, tiltY_corrected, limit_angle)
+                    self.tiltY_along_time_years[str(yr)] = self.tiltY_along_time
+                    count+=1
+        
+        else:
+            self.get_limitated_angle(limit_angle)
+            self.tiltY_along_time = self.tiltY_along_time*180/np.pi
+        
+    def get_tiltY_from_external_file(self):        
+        
+        vector_i = pd.read_csv(os.path.join('INPUTS', 'AV_CENTRAL',
+                                          self.vector_file + '.csv'),
+                             delimiter = ',|;', index_col=None, engine='python')
+        fq=get_sampling_period(vector_i['Datetime'], format='%d-%m-%y %H:%M')
+        n_ts_1day = 86400/(int(fq[:-1]))
+        vctr_years = {}
+        
+        if self.same_track_all_years == 1:
+            vector = np.array(vector_i['Tilt'])
+            
+            if len(vector) > n_ts_1day*365:
+                PASE_Logger('When choosing option 1 for the parameter Same_tracking_all_years of the AV_CENTRAL, your tracking control file must have the length of one non leap year', 'ERROR', 'value')
+            vector = vector[self.day_time_ind]
+        
+        else:            
+            if len(vector_i['Tilt']) > n_ts_1day*365*(self.sim_end_year+1-self.sim_start_year):
+                PASE_Logger('When choosing option 0 for the parameter Same_tracking_all_years of the AV_CENTRAL, the tracking control file must contain all the years of your simulation but without the 29th february for leap years.', 'ERROR', 'value')
+            else:
+                count = 0
+                for yr in range(self.sim_start_year, self.sim_end_year+1, 1):                       
+                    vector = np.array(vector_i['Tilt'])[int(count*n_ts_1day*365):int((count+1)*n_ts_1day*365)]
+                    count+=1
+                    vector = vector[self.day_time_ind]
+                    vctr_years[str(yr)] = vector
+        
+        return vector, vctr_years
+    
+    def apply_balanced_tracking(self, vector, true_tracking_angle, tiltY_corrected, limit_angle):
+        
+        ind_0 = np.where(vector==0)
+        ind_1 = np.where(vector==1)
+        antitracking_sign = np.ones(len(true_tracking_angle))*np.pi/2
+        neg = np.where(true_tracking_angle>=0)
+        antitracking_sign[neg] = -antitracking_sign[neg]
+        self.tiltY_along_time[ind_0] = true_tracking_angle[ind_0] + antitracking_sign[ind_0]
+        self.tiltY_along_time[ind_1] = tiltY_corrected[ind_1]
         
         self.get_limitated_angle(limit_angle)
         self.tiltY_along_time = self.tiltY_along_time*180/np.pi

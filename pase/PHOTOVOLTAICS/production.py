@@ -10,6 +10,7 @@ import pandas as pd
 import os
 from scipy.spatial.transform import Rotation as R
 from pase.DATA_MANAGEMENT.helpers import get_sampling_period
+from pase.user_support_tools import PASE_Logger
 
 class PV_Production:
     
@@ -29,6 +30,7 @@ class PV_Production:
         self.tracking_control = inputs['Tracking_control']
         self.vector_file = inputs['Tracking_control_vector_file']
         self.inclination_limit = inputs['Inclination_limit']*np.pi/180
+        self.same_track_all_years = inputs['Same_tracking_all_years']
         
         #Temporary line
         #self.slope_in_rot_axis_direction = 0
@@ -266,21 +268,10 @@ class PV_Production:
                 
                 if self.tracking_control == 1:
                                        
-                    vector = pd.read_csv(os.path.join('INPUTS', 'AV_CENTRAL',
-                                                      self.vector_file + '.csv'),
-                                         delimiter = ',|;', index_col=None, engine='python')
+                    vctr = self.get_tiltY_from_external_file(yr, sun_vect)
                     
-                    new_index = pd.date_range("01-01-" + str(self.sim_start_year)
-                                              + " 00:00:00",
-                                              "31-12-" + str(self.sim_end_year)
-                                              + " 23:59:00",
-                                              freq=get_sampling_period(vector['Datetime'], format='%d-%m-%y %H:%M'))
-                    vector = vector.set_index(new_index)
-                    vector = vector.loc[vector.index.year==int(yr)]
-                    vector = np.array(vector['Tilt'])
-                    
-                    ind_0 = np.where(vector==0)
-                    ind_1 = np.where(vector==1)
+                    ind_0 = np.where(vctr==0)
+                    ind_1 = np.where(vctr==1)
                     antitracking_sign = np.ones(len(true_tracking_angle))*np.pi/2
                     neg = np.where(true_tracking_angle>=0)
                     antitracking_sign[neg] = -antitracking_sign[neg]
@@ -291,23 +282,44 @@ class PV_Production:
                 tiltY = tiltY_limited*180/np.pi
                 
             else:
-                vector = pd.read_csv('INPUTS/AV_CENTRAL/' + self.vector_file + '.csv',
-                                     delimiter = ',|;', index_col=None, engine='python')
                 
-                new_index = pd.date_range("01-01-" + str(self.sim_start_year)
-                                          + " 00:00:00",
-                                          "31-12-" + str(self.sim_end_year)
-                                          + " 23:59:00",
-                                          freq=get_sampling_period(vector['Datetime'], format='%d-%m-%y %H:%M'))
-                vector = vector.set_index(new_index)
-                vector = vector.loc[vector.index.year==int(yr)]
-                tiltY = np.array(vector['Tilt'])
-                #tiltY_limited = self.get_limitated_angle(tiltY*np.pi/180)  # A voir si on vérifie que les inclinaisons données par l'utilisateurs ne dépassent pas le limitation angle
-                #tiltY = tiltY_limited*180/np.pi
+                tiltY = self.get_tiltY_from_external_file(yr, sun_vect)
                 
         return tiltY, sun_vect_central_coord
-            
     
+    
+    def get_tiltY_from_external_file(self, yr, sun_vect):        
+        
+        vector = pd.read_csv(os.path.join('INPUTS', 'AV_CENTRAL',
+                                          self.vector_file + '.csv'),
+                             delimiter = ',|;', index_col=None, engine='python')
+        
+        if self.same_track_all_years == 1:
+            vector = np.array(vector['Tilt'])
+            if int(yr)%4 != 0:
+                n_ts_1day = len(sun_vect[:,0])/365
+                if len(vector) > n_ts_1day*365:
+                    PASE_Logger('When choosing option 1 for the parameter Same_tracking_all_years of the AV_CENTRAL, your tracking control file must have the length of one non leap year', 'ERROR', 'value')
+                    
+            elif int(yr)%4 == 0:
+                n_ts_1day = len(sun_vect[:,0])/366
+                if len(vector) > n_ts_1day*365:
+                    PASE_Logger('When choosing option 1 for the parameter Same_tracking_all_years of the AV_CENTRAL, your tracking control file must have the length of one non leap year', 'ERROR', 'value')
+                else:
+                    vector = np.insert(vector, 59*n_ts_1day, vector[(59*n_ts_1day)-1:(59*n_ts_1day)-1+n_ts_1day])
+        
+        else:
+            new_index = pd.date_range("01-01-" + str(self.sim_start_year)
+                                      + " 00:00:00",
+                                      "31-12-" + str(self.sim_end_year)
+                                      + " 23:59:00",
+                                      freq=get_sampling_period(vector['Datetime'], format='%d-%m-%y %H:%M'))
+            vector = vector.set_index(new_index)
+            vector = vector.loc[vector.index.year==int(yr)]
+            vector = np.array(vector['Tilt'])
+        
+        return vector
+        
     def get_sun_vect_in_central_coord(self, sun_vect):
         # Do not take into account the slope of the area and the slope of the 
         # rotation axis (see the previous framework to complete)
