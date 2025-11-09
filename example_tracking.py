@@ -89,7 +89,7 @@ PV_1_3Dconfig = PV_Configuration_3D(PV_params_dict,
                                     Loc_1['SimulationStartingYear'],
                                     Loc_1['SimulationEndingYear'],
                                     visualization=False)  # !!!! Problem with rotation angle that are negative
-"""
+
 # Initiation of the object containing points of interest to compute light
 M = Mesh()
 
@@ -110,7 +110,7 @@ Light_instance = Light(WD.nyears_data, Sun_positions_complete)
 
 # Instantiation of light ray casting model (direct and diffuse) with points of interest and scene
 L = Ray_casting_scene(mesh=M,
-                      geometry=PV_1_3Dconfig.PV_central_PD,
+                      geometry=PV_1_3Dconfig,
                       discrete_sky=discrete_sky)
 
 # Run light ray casting model (direct and diffuse) with points of interest and scene
@@ -152,4 +152,3 @@ else:
     visualize_map_of_a_variable(crop_config, agro_results,'BM',
                                 PV_1_3Dconfig.PV_central_PD, M, 2005,
                                 MM_DD='10-10', unit='t/ha')
-"""

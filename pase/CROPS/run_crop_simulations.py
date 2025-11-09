@@ -76,6 +76,8 @@ def visualize_map_of_a_variable(config, results, variable, scene_3D, meshes, yea
     
     if type(scene_3D) == list:
         geo = scene_3D[0]
+    elif type(scene_3D) == dict:
+        geo = scene_3D[str(year)][0]
     else:
         geo = scene_3D
         

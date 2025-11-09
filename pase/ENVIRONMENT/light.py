@@ -457,30 +457,32 @@ class Ray_casting_scene:
         self.mesh = mesh
         self.sourcepoints = self.mesh.get_sourcepoints()
 
-        self.geometry = geometry
+        self.geometry = geometry.PV_central_PD
         self.n_sourcepoints = self.sourcepoints.shape[0]
         self.sources_flag_dict = mesh.get_sources_flag_dict()
 
         self.discrete_sky = discrete_sky
         self.get_diffuse_weights_map()
+        
+        self.sim_start_year = geometry.sim_start_year
+        self.sim_end_year = geometry.sim_end_year
+        self.same_track_all_years = geometry.same_track_all_years
 
     def get_light_maps(self, sun_P, visualization=False, Sun_P_map_to_visualize=None):
 
-        if type(self.geometry) == list:  # sun tracking
-            sv = np.zeros((1,3))
-            self.dir_mask = np.zeros((len(self.sourcepoints), len(sun_P[:, 0])))
-            self.diffuse_mask = np.zeros((len(self.sourcepoints),
-                                          len(sun_P[:, 0]),
-                                          len(self.discrete_sky)))
+        if type(self.geometry) == list:  # same tracking on all years
+            self.geometry_1year = self.geometry
+            self.get_light_maps_for_each_tiltY_along_year(sun_P)
             
-            for time in range(len(sun_P[:,0])):
-                print(time)
-                geometry = self.geometry[time]
-                difff_map = self.get_diffuse_mask(geometry)
-                sv[0,:] = sun_P[time,:]
-                dirrr_map = self.get_direct_mask(sv, geometry)
-                self.dir_mask[:, time] = dirrr_map
-                self.diffuse_mask[:, time, :] = difff_map
+        elif type(self.geometry) == dict:  # strategy of tracking is different on each year (if Tracking_control = 1 or 2 and Same_tracking_all_years = 0)
+            self.dir_mask_years = {}
+            self.diff_mask_years = {}
+            for yr in range(self.sim_start_year, self.sim_end_year+1, 1):
+                self.geometry_1year = self.geometry[str(yr)]
+                self.get_light_maps_for_each_tiltY_along_year(sun_P)
+                self.dir_mask_years[str(yr)] = self.dir_mask
+                self.diff_mask_years[str(yr)] = self.diffuse_mask
+                
         else:  # no sun tracking
             self.diffuse_mask = self.get_diffuse_mask(self.geometry)
             self.dir_mask = self.get_direct_mask(sun_P, self.geometry)
@@ -491,7 +493,23 @@ class Ray_casting_scene:
             self.visualize_diffuse_light_map(Sun_P_map_to_visualize)
         else:
             pass
-
+    
+    def get_light_maps_for_each_tiltY_along_year(self, sun_P):
+        
+        sv = np.zeros((1,3))
+        self.dir_mask = np.zeros((len(self.sourcepoints), len(sun_P[:, 0])))
+        self.diffuse_mask = np.zeros((len(self.sourcepoints),
+                                      len(sun_P[:, 0]),
+                                      len(self.discrete_sky)))
+        
+        for time in range(len(sun_P[:,0])):
+            print(time)
+            geometry = self.geometry_1year[time]
+            difff_map = self.get_diffuse_mask(geometry)
+            sv[0,:] = sun_P[time,:]
+            dirrr_map = self.get_direct_mask(sv, geometry)
+            self.dir_mask[:, time] = dirrr_map[:,0]
+            self.diffuse_mask[:, time, :] = difff_map
 
     def self_intercept(self,SourcePoints,intercept_points,id_rays_stopped,tol = 0.01):
         """
@@ -695,6 +713,7 @@ class Ray_casting_scene:
         self.daily_dir_irr_spat = {}
         self.daily_diff_irr_spat = {}
         
+        self.diffuse_shaded_weights_map_years = {}
         
         #initialisation des différents dataframes utilisés
         #df1 contient les données lié aux positions du soleil utilisé pour les cartes d'ombrage
@@ -709,7 +728,7 @@ class Ray_casting_scene:
         # dfShade['RefHour'] = dfShade['hour']
         dfShade['RefSecond'] = dfShade['second'] 
 
-        for year in light_data: 
+        for year in light_data:
             
             freq_deter = len(light_data[year]['GHI'])
             if (freq_deter == 8760 or freq_deter == 8784):
@@ -719,6 +738,9 @@ class Ray_casting_scene:
             elif (freq_deter == 52560 or freq_deter == 52704):
                 n = 6
                 
+            if type(self.geometry) == dict:
+                self.dir_mask = self.dir_mask_years[year]
+                self.diffuse_mask = self.diff_mask_years[year]
 
             dfWeather = light_data[year].tz_localize(None).reset_index()
             dfWeather['doy'] = dfWeather['index'].dt.dayofyear
@@ -733,7 +755,7 @@ class Ray_casting_scene:
             # Loop over days of year (doy) to compute daily irradiance.
             doy = dfWeatherMerged['index'].dt.dayofyear.unique()
             doy.sort()  # doy = [1, 2, 3, ..., 365]
-            if type(self.geometry)==list:
+            if isinstance(self.geometry, (dict, list)):
                 temp_list = []
             for day in doy:
                 
@@ -748,9 +770,9 @@ class Ray_casting_scene:
 
                 # Compute direct and diffuse irradiance on that day and store in the dict
                 irradianceMap_direct[day] = np.sum(self.dir_mask[:, list(df_subShade.index)] * df_subShade_merged['BHI'].to_numpy(), axis=1) * 10 ** -6 * 60 * 60 / n
-                if type(self.geometry) != list:  # no sun tracking
+                if not isinstance(self.geometry, (list, dict)):  # no sun tracking
                     irradianceMap_diffus[day] = self.compute_daily_diff_irradiation(df_subShade_merged.dropna(), n)
-                else:  # sun tracking -> in this case, the mask changes at each time step
+                else:  # Same tracking strategy each year
                     PASE_Logger(f'{day=}', level='DEBUG')
                     PASE_Logger(f'{df_subShade.index=}', level='DEBUG')
                     # irradianceMap_diffus[day] = np.sum(df_subShade_merged['DHI'].to_numpy()
@@ -770,8 +792,9 @@ class Ray_casting_scene:
                     # TODO check this new syntax : is it more efficient ?
                     temp_list.append(self.compute_daily_diff_irradiation(
                         df_subShade_merged.dropna(), n, df_subShade.index[rows_to_keep]))
-
-            if type(self.geometry) == list:
+                    self.diffuse_shaded_weights_map_years[year] = self.diffuse_shaded_weights_map
+                    
+            if isinstance(self.geometry, (dict, list)):
                 irradianceMap_diffus = dict(zip(doy, temp_list))
 
             #Conversion des dictionnaires en matrice numpy et ajout dans l attribut ad-hoc
@@ -884,7 +907,7 @@ class Ray_casting_scene:
         diff_irradiance_map_MJ_m2 = diff_irradiance_map * 3600.0 * 1e-6 / n_freq
         return diff_irradiance_map_MJ_m2  # shape (nSourcePoints,)
 
-    def visualize_direct_light_map(self, Sun_P_map_to_visualize):
+    def visualize_direct_light_map(self, Sun_P_map_to_visualize, year=None):
         """
         Open the visualization of the direct light map for a specific
         sun position corresponding to the sun positions sampled vector
@@ -899,18 +922,32 @@ class Ray_casting_scene:
         None.
 
         """
-
+        
         if type(self.geometry) == list:
             geo = self.geometry[Sun_P_map_to_visualize]
+            dir_maskk = self.dir_mask
+            y = ""
+        elif type(self.geometry) == dict:
+            if year is None:
+                yr, geoo = next(iter(self.geometry.items()))
+                geo = geoo[Sun_P_map_to_visualize]
+                yr, dir_maskk = next(iter(self.dir_mask_years.items()))
+                y = yr
+            else:
+                geo = self.geometry[year][Sun_P_map_to_visualize]
+                dir_maskk = self.dir_mask_years[year]
+                y = year
         else:
             geo = self.geometry
+            dir_maskk = self.dir_mask
+            y = ""
 
         open_pyvista_3D_visualization(self.sourcepoints[:, :-1],
-                                      self.dir_mask[:, Sun_P_map_to_visualize],
+                                      dir_maskk[:, Sun_P_map_to_visualize],
                                       geo,
-                                      "Direct map [-]")
+                                      "Direct map of the daylight timestep "+ str(Sun_P_map_to_visualize) + " " + str(y) +" [-]")
 
-    def visualize_diffuse_light_map(self, Sun_P_map_to_visualize):
+    def visualize_diffuse_light_map(self, Sun_P_map_to_visualize, year=None):
         """
         Open the visualization of the diffuse light map for a specific
         tilt of the PV modules if there is a rotation axis
@@ -931,9 +968,22 @@ class Ray_casting_scene:
             geo = self.geometry[Sun_P_map_to_visualize]
             diffuse_shaded_weights_map = self.diffuse_shaded_weights_map[:,
                                          Sun_P_map_to_visualize, :]
+            y = "daylight timestep " + str(Sun_P_map_to_visualize)
+        elif type(self.geometry) == dict:
+            if year is None:
+                yr, geoo = next(iter(self.geometry.items()))
+                geo = geoo[Sun_P_map_to_visualize]
+                yr, diff = next(iter(self.diffuse_shaded_weights_map_years.items()))
+                diffuse_shaded_weights_map = diff[:, Sun_P_map_to_visualize, :]
+                y = "daylight timestep " + str(Sun_P_map_to_visualize) + " " + yr
+            else:
+                geo = self.geometry[year][Sun_P_map_to_visualize]
+                diffuse_shaded_weights_map = self.diffuse_shaded_weights_map_years[year][:, Sun_P_map_to_visualize, :]
+                y = "daylight timestep " + str(Sun_P_map_to_visualize) + " " + year
         else:
             geo = self.geometry
             diffuse_shaded_weights_map = self.diffuse_shaded_weights_map
+            y = ""
 
         try:
             map_to_display = np.array(diffuse_shaded_weights_map.sum(axis=1))
@@ -945,7 +995,7 @@ class Ray_casting_scene:
         open_pyvista_3D_visualization(self.sourcepoints[:, :-1],
                                       np.array(map_to_display, dtype=np.float32),
                                       geo,
-                                      "Unweighted shaded diffuse fuzzy mask [-]")
+                                      "Unweighted shaded diffuse fuzzy mask " + y + " [-]")
 
     def visualize_daily_irrad_map(self, year, julian_day):
         """
@@ -967,6 +1017,8 @@ class Ray_casting_scene:
 
         if type(self.geometry) == list:
             geo = self.geometry[0]
+        elif type(self.geometry) == dict:
+            geo = self.geometry[str(year)][0]
         else:
             geo = self.geometry
 
