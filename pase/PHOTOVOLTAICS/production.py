@@ -298,12 +298,12 @@ class PV_Production:
             vector = np.array(vector['Tilt'])
             if int(yr)%4 != 0:
                 n_ts_1day = len(sun_vect[:,0])/365
-                if len(vector) > n_ts_1day*365:
+                if len(vector) != n_ts_1day*365:
                     PASE_Logger('When choosing option 1 for the parameter Same_tracking_all_years of the AV_CENTRAL, your tracking control file must have the length of one non leap year', 'ERROR', 'value')
                     
             elif int(yr)%4 == 0:
                 n_ts_1day = len(sun_vect[:,0])/366
-                if len(vector) > n_ts_1day*365:
+                if len(vector) != n_ts_1day*365:
                     PASE_Logger('When choosing option 1 for the parameter Same_tracking_all_years of the AV_CENTRAL, your tracking control file must have the length of one non leap year', 'ERROR', 'value')
                 else:
                     vector = np.insert(vector, 59*n_ts_1day, vector[(59*n_ts_1day)-1:(59*n_ts_1day)-1+n_ts_1day])

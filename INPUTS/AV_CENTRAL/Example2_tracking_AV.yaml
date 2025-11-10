@@ -55,7 +55,7 @@ Same_tracking_all_years:
    Type: integer
    Limit: [0, 1]
    Unit: dimensionless [-]
-   Definition: One non-leap year tracking control file to be used for all the years of the simulations, strategy for the 28th februray repeated for the 29th (1) or tracking control file containing all the years simulated with different strategies depending on the year (0)
+   Definition: One non-leap year tracking control file to be used for all the years of the simulations, strategy for the 28th februray repeated for the 29th (1) or tracking control file containing all the years simulated with different strategies depending on the year without the 29ths February (0)
 Height:
    Value: 1.22
    Type: float

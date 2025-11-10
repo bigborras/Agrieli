@@ -73,6 +73,7 @@ PV_1_3Dconfig = PV_Configuration_3D(PV_params_dict,
                                     Sun_positions_samp.ind_daytime,
                                     Loc_1['SimulationStartingYear'],
                                     Loc_1['SimulationEndingYear'],
+                                    Loc_1['PrecisionLevelOnSunPosition'],
                                     visualization=False)  # !!!! Problem with rotation angle that are negative
 
 # Initiation of the object containing points of interest to compute light

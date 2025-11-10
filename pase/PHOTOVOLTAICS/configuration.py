@@ -82,7 +82,10 @@ class MultiBlock_PASE(pyV.MultiBlock):
 
 class PV_Configuration_3D:
     
-    def __init__(self, PV_i, sun_vector, ind_day_time, sim_start_year, sim_end_year, visualization=False):
+    def __init__(self, PV_i, sun_vector, ind_day_time, sim_start_year, sim_end_year, precision_level_sun, visualization=False):
+        
+        if ((precision_level_sun != 3) and (PV_i['RotationAxisNumber'] == 1) and (PV_i['Tracking_control'] > 0)):
+            PASE_Logger('When having a one-rotation axis PV central with the option Tracking_Control on 1 or 2, the PrecisionLevelOnSunPosition parameter should be set to 3.', 'ERROR', 'value')
         
         PV_i = self.get_dict_default_parameters(PV_i)
         
@@ -136,10 +139,11 @@ class PV_Configuration_3D:
                                           PV_i['Inclination_limit']*np.pi/180)                
             else:
                 self.tiltY_along_time, self.tiltY_along_time_years = self.get_tiltY_from_external_file()
-                
-            if self.same_track_all_years == 1:
+            
+            if ((PV_i['Tracking_control'] == 0) or (self.same_track_all_years == 1)):
                 self.PV_central_PD = []
                 self.loop_on_the_tilts_along_time(self.tiltY_along_time, PV_block_PD)
+                
             else:
                 PV_central_PD_years = {}
                 for yr in range(self.sim_start_year, self.sim_end_year+1, 1):
@@ -359,12 +363,12 @@ class PV_Configuration_3D:
         if self.same_track_all_years == 1:
             vector = np.array(vector_i['Tilt'])
             
-            if len(vector) > n_ts_1day*365:
+            if len(vector) != n_ts_1day*365:
                 PASE_Logger('When choosing option 1 for the parameter Same_tracking_all_years of the AV_CENTRAL, your tracking control file must have the length of one non leap year', 'ERROR', 'value')
             vector = vector[self.day_time_ind]
         
         else:            
-            if len(vector_i['Tilt']) > n_ts_1day*365*(self.sim_end_year+1-self.sim_start_year):
+            if len(vector_i['Tilt']) != n_ts_1day*365*(self.sim_end_year+1-self.sim_start_year):
                 PASE_Logger('When choosing option 0 for the parameter Same_tracking_all_years of the AV_CENTRAL, the tracking control file must contain all the years of your simulation but without the 29th february for leap years.', 'ERROR', 'value')
             else:
                 count = 0
