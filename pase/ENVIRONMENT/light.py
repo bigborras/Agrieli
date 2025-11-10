@@ -470,11 +470,11 @@ class Ray_casting_scene:
 
     def get_light_maps(self, sun_P, visualization=False, Sun_P_map_to_visualize=None):
 
-        if type(self.geometry) == list:  # same tracking on all years
+        if type(self.geometry) == list:  # Same tracking strategy on all years (if Tracking_control = 0 or Same_tracking_all_years = 1)
             self.geometry_1year = self.geometry
             self.get_light_maps_for_each_tiltY_along_year(sun_P)
             
-        elif type(self.geometry) == dict:  # strategy of tracking is different on each year (if Tracking_control = 1 or 2 and Same_tracking_all_years = 0)
+        elif type(self.geometry) == dict:  # Strategies of tracking are different on each year (if Tracking_control = 1 or 2 and Same_tracking_all_years = 0)
             self.dir_mask_years = {}
             self.diff_mask_years = {}
             for yr in range(self.sim_start_year, self.sim_end_year+1, 1):

@@ -132,19 +132,19 @@ class PV_Configuration_3D:
             
             
         else:
-            if PV_i['Tracking_control'] == 0 or PV_i['Tracking_control'] == 1:            
+            if PV_i['Tracking_control'] == 0 or PV_i['Tracking_control'] == 1: #Always backt-tracking or balanced tracking activated, the external file contains 0 and 1 values for anti-tracking and back-tracking operation        
                 self.get_tiltY_along_time(sun_vector,
                                           PV_i['Tracking_control'],
                                           PV_i['Tracking_control_vector_file'],
                                           PV_i['Inclination_limit']*np.pi/180)                
-            else:
+            else:  #Custom tracking activated, the external file contains the exacte inclination angles of the PV modules along time
                 self.tiltY_along_time, self.tiltY_along_time_years = self.get_tiltY_from_external_file()
             
-            if ((PV_i['Tracking_control'] == 0) or (self.same_track_all_years == 1)):
+            if ((PV_i['Tracking_control'] == 0) or (self.same_track_all_years == 1)): #If it is always back-tracking or the same strategy of tracking for all the years simulated ==> Creation of a list of polydatas
                 self.PV_central_PD = []
                 self.loop_on_the_tilts_along_time(self.tiltY_along_time, PV_block_PD)
                 
-            else:
+            else: # If there are different control strategies of the trackers on the simulated years ==> Creation of a dictionnary of lists of polydatas (as much list as the number of years simulated)
                 PV_central_PD_years = {}
                 for yr in range(self.sim_start_year, self.sim_end_year+1, 1):
                     self.PV_central_PD = []
@@ -334,7 +334,7 @@ class PV_Configuration_3D:
         
         self.tiltY_along_time = tiltY_corrected
         
-        if tracking_control == 1:
+        if tracking_control == 1:  #Balanced tracking activated, the external file contains 0 and 1 values for anti-tracking and back-tracking operation
             vctr, vctr_years = self.get_tiltY_from_external_file()
             
             if self.same_track_all_years == 1:
@@ -347,7 +347,7 @@ class PV_Configuration_3D:
                     self.tiltY_along_time_years[str(yr)] = self.tiltY_along_time
                     count+=1
         
-        else:
+        else: # Always back_tracking option
             self.get_limitated_angle(limit_angle)
             self.tiltY_along_time = self.tiltY_along_time*180/np.pi
         

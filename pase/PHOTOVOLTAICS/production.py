@@ -256,7 +256,7 @@ class PV_Production:
                         
         elif self.n_rot_axis == 1:
             
-            if self.tracking_control == 0 or self.tracking_control == 1:
+            if self.tracking_control == 0 or self.tracking_control == 1: #Always back-tracking or balanced-tracking, the back-tracking angles are calculated
                 
                 true_tracking_angle = self.get_true_tracking_angle(sun_vect_central_coord)
                 self.TiltY_true_tracking = true_tracking_angle*180/np.pi
@@ -266,7 +266,7 @@ class PV_Production:
                 tiltY = tiltY_corrected
                 
                 
-                if self.tracking_control == 1:
+                if self.tracking_control == 1: #Balanced tracking activated, the external file contains 0 and 1 values for anti-tracking and back-tracking operation
                                        
                     vctr = self.get_tiltY_from_external_file(yr, sun_vect)
                     
@@ -281,7 +281,7 @@ class PV_Production:
                 tiltY_limited = self.get_limitated_angle(tiltY_corrected)
                 tiltY = tiltY_limited*180/np.pi
                 
-            else:
+            else: #Custom tracking activated, the external file contains the exacte inclination angles of the PV modules along time
                 
                 tiltY = self.get_tiltY_from_external_file(yr, sun_vect)
                 
