@@ -1,0 +1,272 @@
+# -*- coding: utf-8 -*-
+"""
+Created on Mon Nov 10 14:40:33 2025
+
+@author: ROLAND DUMONCEAU
+"""
+import numpy as np
+
+from pase.DATA_MANAGEMENT.weather_data_provider import Weather_data
+from pase.PHOTOVOLTAICS.configuration import PV_Configuration_3D
+from pase.ENVIRONMENT.light import Sun_positions_sampled, Sun_positions, Light
+from pase.ENVIRONMENT.light import Ray_casting_scene
+from pase.ENVIRONMENT.mesh import Mesh
+from pase.PHOTOVOLTAICS.production import PV_Production
+from pase.CROPS.run_crop_simulations import run_crop_simu
+
+
+
+class LER_calculation:
+    """
+    Class for the calculation of the LER (Land Equivalent Ratio) of an agrivoltaic 
+    field (AV) with the formula used in the article of Bruhwyler Roxane: 
+    "Modelling light-sharing in agrivoltaics: the open-source Python Agrivoltaic 
+    Simulation Environment (PASE 1.0)" (DOI: 10.1007/s10457-024-01090-8, Permalien: https://hdl.handle.net/2268/324372)
+    We will use the ratio of the fresh crop yield of an agrivoltaic field (AV) 
+    and the crop fresh yieldfully agricultural field (AG) plus the ratio between 
+    the photovoltaic production of an agrivoltaic field (AV) and the photovoltaic 
+    production of an photovoltaic central (PC).
+    """
+    
+    def __init__(self, crop_config_AG, PV_params_LER, Loc_1=None, Loc_1_LER=None, 
+                 crop_config=None, option_2D=1, 
+                 PV_prod_AV=None, crop_yield_AV=None):
+        """
+        Parameters:
+        crop_config_AG : Agricultural configuration for pure agricultural system (AG)
+        PV_params_LER : Photovoltaic parameters for photovoltaic central (PC)
+        Loc_1 : optional, Location parameters from main script (AV system), can be used for this LER script
+        Loc_1_LER : optional, New location parameters for LER calculation (if different from Loc_1)
+        crop_config : optional, Crop configuration for agrivoltaic system (AV), not used if same localisation than main script
+        option_2D : default=1, Spatialization option (0: no 2D, 1: 2D spatialization)
+        PV_prod_AV : optional, Calculated PV production for AV system (MW·h/year) in main script. 
+                        Used if same localisation than main script
+        crop_yield_AV : optional, Calculated fresh crop yield for AV system (gr/m²) in main script. 
+                        Used if same localisation than main script
+        """
+        self.crop_config_AG = crop_config_AG
+        self.PV_params_LER = PV_params_LER
+        self.Loc_1 = Loc_1
+        self.Loc_1_LER = Loc_1_LER
+        self.Loc_1_LER_option = Loc_1_LER['Option_New_Location']
+        self.crop_config = crop_config
+        self.option_2D = option_2D
+        self.PV_prod_AV_input = PV_prod_AV
+        self.crop_yield_AV_input = crop_yield_AV
+        
+        # Validation: si nouvelle localisation, on ne peut pas utiliser les résultats pré-calculés
+        if self.Loc_1_LER is not None and self.Loc_1_LER_option == 1:
+            if PV_prod_AV is not None or crop_yield_AV is not None:
+                raise ValueError(
+                    "ERROR: You provided the Calculated agrivoltaic results (PV_prod_AV or crop_yield_AV) "
+                    "but also specified a new location (Loc_1_LER['Option_New_Location'] == 1). "
+                    "With a new location, AV results must be recalculated. "
+                    "Please set PV_prod_AV=None and crop_yield_AV=None or Loc_1_LER['Option_New_Location'] == 0")
+    
+    def WD_LER(self):
+        if self.Loc_1_LER_option == 0 :
+            self.Loc_1_LER = self.Loc_1
+        
+        elif self.Loc_1_LER_option == 1 :
+            self.Loc_1_LER = self.Loc_1_LER
+
+        self.WD_LER = Weather_data(self.Loc_1_LER['Latitude'],
+                                    self.Loc_1_LER['Longitude'],
+                                    self.Loc_1_LER['SimulationStartingYear'],
+                                    self.Loc_1_LER['SimulationEndingYear'],
+                                    self.Loc_1_LER['WeatherDataOption'],
+                                    self.Loc_1_LER['WeatherFileName'],
+                                    self.Loc_1_LER['DailyWeatherFileName'])
+
+    def Mesh_AV(self):
+        self.Mesh_AV = Mesh()
+        
+        self.Mesh_AV.add_plane_ground_regular_meshes(self.Loc_1_LER['Xmin_InterestZone'],
+                                                     self.Loc_1_LER['Xmax_InterestZone'],
+                                                     self.Loc_1_LER['Ymin_InterestZone'],
+                                                     self.Loc_1_LER['Ymax_InterestZone'],
+                                                     self.Loc_1_LER['dX_InterestZone'],
+                                                     self.Loc_1_LER['dY_InterestZone'],
+                                                     flag="crop")
+
+    def Sun_positions_samp_AV(self):
+        self.Sun_positions_samp_AV = Sun_positions_sampled(self.Loc_1_LER['Latitude'],
+                                                           self.Loc_1_LER['Longitude'],
+                                                           self.Loc_1_LER['PrecisionLevelOnSunPosition'],
+                                                           self.Loc_1_LER['LocationName'],
+                                                           len(self.WD_LER.nyears_data[str(
+                                                               self.Loc_1_LER['SimulationStartingYear'])]),
+                                                           self.Loc_1_LER['TimeZone'])
+
+    def Sun_positions_complete(self):
+        self.Sun_positions_complete = Sun_positions(self.Loc_1_LER['Latitude'], 
+                                                    self.Loc_1_LER['Longitude'], 
+                                                    len(self.WD_LER.nyears_data[str(self.Loc_1_LER['SimulationStartingYear'])]), 
+                                                    self.Loc_1_LER['TimeZone'])
+
+    def Light_instance(self):
+        self.Light_instance = Light(self.WD_LER.nyears_data, self.Sun_positions_complete)
+
+    def PV_1_3Dconfig_AV(self):
+        self.PV_1_3Dconfig_AV = PV_Configuration_3D(self.PV_params_LER,
+                                                    self.Sun_positions_samp_AV.solar_vector,
+                                                    visualization=False)
+
+    def L_LER(self):
+        self.L_LER = Ray_casting_scene(mesh=self.Mesh_AV,
+                                       geometry=self.PV_1_3Dconfig_AV.PV_central_PD)
+        
+        self.L_LER.get_light_maps(self.Sun_positions_samp_AV.solar_vector,
+                                  scheme=self.Loc_1_LER['SkyDiscretizationScheme'],
+                                  MF=self.Loc_1_LER['MF'],
+                                  n_small_suns=self.Loc_1_LER['FibonacciSamples'],
+                                  visualization=False)
+        
+        self.L_LER.get_daily_irradiation_map(self.Sun_positions_samp_AV.SP, 
+                                             self.Light_instance.data, 
+                                             False,
+                                             self.Loc_1_LER['SimulationStartingYear'], 
+                                             5)
+
+    def crop_yield_AV(self):
+        #Calculation of the yield of an agrivoltaic field [gr/m²]
+        #Uses calculated value in main script if available, otherwise computes it.
+
+        if self.Loc_1_LER_option == 0 : 
+            self.crop_yield_AV = self.crop_yield_AV_input
+            print(f"Main script calculated fresh crop yield AV: {self.crop_yield_AV:.2f} gr/m²")
+            
+        elif self.Loc_1_LER_option == 1 :
+            self.agro_results_AV = run_crop_simu(self.crop_config,
+                                                  self.option_2D,
+                                                  self.WD_LER.nyears_daily_data,
+                                                  self.L_LER.daily_irr_spat,
+                                                  self.Loc_1_LER)
+            
+            self.crop_yield_AV = np.mean(list(self.agro_results_AV[next(
+                iter(self.agro_results_AV))]['Fresh_yield'].values())[-1])
+            print(f"LER script calculated fresh crop yield AV: {self.crop_yield_AV:.2f} gr/m²")
+        
+        return self.crop_yield_AV
+
+    def crop_yield_AG(self): 
+        #Calculation of the yield of a fully agricultural field in grammes per square meters [gr/m²]
+        #Can use predefined value or compute it.
+        if self.crop_config_AG['Option_simulation'] == 1:
+            self.crop_yield_AG = self.crop_config_AG['crop_yield_AG'] * 100
+            print(f"Using predefined fresh crop yield AG: {self.crop_yield_AG:.2f} gr/m²")
+            
+        elif self.crop_config_AG['Option_simulation'] == 0:
+            self.agro_results_AG = run_crop_simu(self.crop_config_AG,
+                                                  self.option_2D,
+                                                  self.WD_LER.nyears_daily_data,
+                                                  self.L_LER.daily_irr_spat,
+                                                  self.Loc_1_LER)
+            
+            self.crop_yield_AG = np.mean(list(self.agro_results_AG[next(
+                iter(self.agro_results_AG))]['Fresh_yield'].values())[-1])
+            print(f"Calculated fresh crop yield AG: {self.crop_yield_AG:.2f} gr/m²")
+        
+        return self.crop_yield_AG
+
+    def PV_prod_AV(self):
+        #Calculation of the electric photovoltaic yearly production for an agrivoltaic system in MW·h per year
+        #Uses main script calculated value if available, otherwise computes it.
+        if self.Loc_1_LER_option == 0 : 
+            self.PV_prod_AV = self.PV_prod_AV_input
+            print(f"Using main script calculated photovoltaic production AV: {self.PV_prod_AV:.2f} MW·h/year")
+            
+        elif self.Loc_1_LER_option == 1 : 
+            self.PV_prod_agrivol = PV_Production(self.PV_params_LER)
+            self.PV_prod_agrivol.get_several_years_of_electricity_production(self.Sun_positions_complete, 
+                                                                        self.Light_instance.data,  
+                                                                        self.WD_LER.nyears_data)
+            total = 0
+            years = self.PV_prod_agrivol.production.keys()  
+            for year in years:
+                total += self.PV_prod_agrivol.production[year]['P_central'].sum()
+            
+            self.PV_prod_AV = total / len(years)
+            print(f"LER script calculated photovoltaic production AV: {self.PV_prod_AV:.2f} MW·h/year")
+        
+        return self.PV_prod_AV
+
+    def PV_prod_PC(self):
+        #Calculation of the electric photovoltaic yearly production for a photovoltaic central in MW·h
+        #Can use predefined value based on area or compute it with new PV system.
+        if self.PV_params_LER['Option_New_PV_system'] == 0:
+            area = ((self.Loc_1_LER['Xmax_InterestZone'] + abs(self.Loc_1_LER['Xmin_InterestZone']))
+                   * (self.Loc_1_LER['Ymax_InterestZone'] + abs(self.Loc_1_LER['Ymin_InterestZone'])))
+            self.PV_prod_PC = (self.PV_params_LER['Average_PV_production'] / 10000) * area
+            print(f"Using predefinded photovoltaic production PC: {self.PV_prod_PC:.2f} MW·h/year")
+        
+        elif self.PV_params_LER['Option_New_PV_system'] == 1:
+            self.PV_prod_photocentr = PV_Production(self.PV_params_LER)
+            self.PV_prod_photocentr.get_several_years_of_electricity_production(self.Sun_positions_complete, 
+                                                                        self.Light_instance.data, 
+                                                                        self.WD_LER.nyears_data)
+            
+            total = 0
+            years = self.PV_prod_photocentr.production.keys()  
+            for year in years:
+                total += self.PV_prod_photocentr.production[year]['P_central'].sum()
+            
+            self.PV_prod_PC = total / len(years)
+            print(f"Calculated photovoltaic production PC: {self.PV_prod_PC:.2f} MW·h/year")
+        
+        return self.PV_prod_PC
+  
+    def LER(self):
+        #Calculate the Land Equivalent Ratio (LER)
+        #LER = a * (crop_yield_AV / crop_yield_AG) + (PV_prod_AV / PV_prod_PC)
+        crop_ratio = self.crop_yield_AV / self.crop_yield_AG
+        pv_ratio = self.PV_prod_AV / self.PV_prod_PC
+        
+        self.LER = (self.crop_config_AG['a'] * crop_ratio) + pv_ratio
+        
+        self.LER_data = {"LER": [self.LER], 
+                         "Crop yield ratio (AV/AG)": [crop_ratio], 
+                         "PV production ratio (AV/PC)": [pv_ratio],
+                         "a (Area loss due to AV system)": [self.crop_config_AG['a']],
+                         "Crop yield Agrivoltaic system": [self.crop_yield_AV], 
+                         "Crop yield Agricultural system": [self.crop_yield_AG], 
+                         "PV production Agrivoltaic system": [self.PV_prod_AV], 
+                         "PV production Photovoltaic central": [self.PV_prod_PC]}
+        
+        print(f'\nThe Land Equivalent Ratio (LER) for this system is {self.LER:.2f}.')
+        
+        return self.LER
+    
+    def run_all(self):
+        #Execute all calculations in the correct order to compute LER.
+        self.WD_LER()
+
+        self.Sun_positions_complete()
+
+        self.Light_instance()
+        
+        need_av_calculation = ((self.Loc_1_LER is not None and 
+                               self.Loc_1_LER.get('Option_New_Location', 0) == 1) or 
+                              self.crop_yield_AV_input is None or 
+                              self.PV_prod_AV_input is None)
+        
+        if need_av_calculation:
+            self.Mesh_AV()
+
+            self.Sun_positions_samp_AV()
+
+            self.PV_1_3Dconfig_AV()
+
+            self.L_LER()
+            
+        self.crop_yield_AV()
+
+        self.crop_yield_AG()
+
+        self.PV_prod_AV()
+
+        self.PV_prod_PC()
+
+        self.LER()
+        
+        return self.LER, self.LER_data
