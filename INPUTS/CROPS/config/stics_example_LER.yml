@@ -11,7 +11,7 @@ Option_simulation:
   Value: 0
   Type: integer
   Limit: [0, 1]
-  Definition: For the LER, do we need to simulate the yield for a full agricultural field (0), or do we already have this yield available (1) (then the value of Crop_yield_AG will be used)?
+  Definition: For the LER, do we already have this yield available (0) (then the value of Crop_yield_AG will be used), or do we need to simulate the yield for a full agricultural field (1) ?
 crop_yield_AG:
   Value: 95
   Type: float

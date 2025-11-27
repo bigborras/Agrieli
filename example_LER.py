@@ -22,7 +22,7 @@ from pase.ENVIRONMENT.mesh import Mesh
 from pase.ENVIRONMENT.sky_model import ReinhartSky
 from pase.PHOTOVOLTAICS.production import PV_Production
 from pase.CROPS.run_crop_simulations import run_crop_simu, visualize_map_of_a_variable
-from LER import LER_calculation
+from LER import LerCalculation
 
 PASE_Logger()
 
@@ -149,21 +149,14 @@ else:
     visualize_map_of_a_variable(crop_config, agro_results,'BM',
                                 PV_1_3Dconfig.PV_central_PD, M, Loc_1['SimulationStartingYear'],
                                 MM_DD='10-10', unit='t/ha')
-    
-#LER calculation
-# Extract main script result for PV production [MW*h] and fresh crop yeild[gr/m2]
-PV_prod_AV_value = PV_prod["P_central"].sum()
-crop_yield_AV_value = np.mean(list(agro_results[next(iter(agro_results))]['Fresh_yield'].values())[-1])
 
 #LER_calculation
-LER_value, LER_data = LER_calculation(
+LER_data = LerCalculation(
     crop_config_AG=crop_config_AG,
     PV_params_LER=PV_params_LER,
     Loc_1=Loc_1,
     Loc_1_LER=Loc_1_LER,
     crop_config=crop_config,
     option_2D=option_2D,
-    PV_prod_AV=None,
-    crop_yield_AV=None).run_all()
-
-
+    PV_prod_AV=PV_prod,
+    agro_results=agro_results)
