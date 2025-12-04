@@ -1,0 +1,3 @@
+[submodule "pase/CROPS/CPlantBox"]
+	path = pase/CROPS/CPlantBox
+	url = git@github.com:ArnaudBvr/CPlantBox.git
