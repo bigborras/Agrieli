@@ -1,0 +1,26 @@
+CropModel:
+  Value: stics
+  Type: string
+  Possibilities: stics, grassim, simple
+  Definition: Name of the crop model to use
+SimuInit:
+  Value: simu_init.yaml
+  Type: string
+  Definition: Name of the file containing the model initialization values.
+Option_simulation:
+  Value: 0
+  Type: integer
+  Limit: [0, 1]
+  Definition: For the LER, do we already have this yield available (0) (then the value of Crop_yield_AG will be used), or do we need to simulate the yield for a full agricultural field (1) ?
+crop_yield_AG:
+  Value: 95
+  Type: float
+  Limit: [0, 1000]
+  Unit: Tonnes per hectares [tonnes/ha]
+  Definition: Crop yield (in tonnes per hectare) for a fully agricultural field.
+a:
+  Value: 0.95
+  Type: float
+  Limit: [0, 1]
+  Unit: dimensionless [-]
+  Definition: Area loss due to presence of the PV system
