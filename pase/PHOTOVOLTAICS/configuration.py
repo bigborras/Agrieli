@@ -382,14 +382,26 @@ class PV_Configuration_3D:
     
     def apply_balanced_tracking(self, vector, true_tracking_angle, tiltY_corrected, limit_angle):
         
-        ind_0 = np.where(vector==0)
-        ind_1 = np.where(vector==1)
-        antitracking_sign = np.ones(len(true_tracking_angle))*np.pi/2
-        neg = np.where(true_tracking_angle>=0)
-        antitracking_sign[neg] = -antitracking_sign[neg]
-        self.tiltY_along_time[ind_0] = true_tracking_angle[ind_0] + antitracking_sign[ind_0]
+        ind_0 = np.where(vector==0)  # mask for anti-tracking timesteps
+        ind_1 = np.where(vector==1)  # mask for back-tracking timesteps
+
+        # neg: mask to identify positive values of the tracking angle
+        neg = np.where(true_tracking_angle >= 0)
+
+        # antitracking_signed: angle used to go from true tracking angle (normal of PV modules
+        # pointing towards the sun) to anti-tracking angle (PV modules parallel
+        # to the sun). All values are either +pi/2 or -pi/2
+        antitracking_signed = np.ones(len(true_tracking_angle))*np.pi/2
+
+        antitracking_signed[neg] = -antitracking_signed[neg]
+
+        # Set angles at ind_0 to anti-tracking values
+        self.tiltY_along_time[ind_0] = true_tracking_angle[ind_0] + antitracking_signed[ind_0]
+
+        # Set angles at ind_1 to back-tracking values
         self.tiltY_along_time[ind_1] = tiltY_corrected[ind_1]
         
+        # Clip values
         self.get_limitated_angle(limit_angle)
         self.tiltY_along_time = np.rad2deg(self.tiltY_along_time)
         
