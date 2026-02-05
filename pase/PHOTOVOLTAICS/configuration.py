@@ -107,8 +107,8 @@ class PV_Configuration_3D:
         self.two_facets_rel_position = PV_i['TwoFacetsRelativePosition']
         
         self.rot_axis_nbr = PV_i['RotationAxisNumber']
-        self.vector_file = PV_i['Tracking_control_vector_file']
-        self.same_track_all_years = PV_i['Same_tracking_all_years']
+        self.vector_file = PV_i['TrackingControlVectorFile']
+        self.same_track_all_years = PV_i['SameTrackingAllYears']
         self.day_time_ind = ind_day_time
         self.sim_start_year = sim_start_year
         self.sim_end_year = sim_end_year
@@ -391,7 +391,7 @@ class PV_Configuration_3D:
         self.tiltY_along_time[ind_1] = tiltY_corrected[ind_1]
         
         self.get_limitated_angle(limit_angle)
-        self.tiltY_along_time = self.tiltY_along_time*180/np.pi
+        self.tiltY_along_time = np.rad2deg(self.tiltY_along_time)
         
     def get_sun_vect_in_central_coord(self, sun_vect):
         # Do not take into account the slope of the area and the slope of the 

@@ -27,10 +27,10 @@ class PV_Production:
         
         self.n_rot_axis = inputs['RotationAxisNumber']
         self.tiltY = inputs['TiltY']
-        self.tracking_control = inputs['Tracking_control']
-        self.vector_file = inputs['Tracking_control_vector_file']
-        self.inclination_limit = inputs['Inclination_limit']*np.pi/180
-        self.same_track_all_years = inputs['Same_tracking_all_years']
+        self.tracking_control = inputs['TrackingControl']
+        self.vector_file = inputs['TrackingControlVectorFile']
+        self.inclination_limit = inputs['InclinationLimit']*np.pi/180
+        self.same_track_all_years = inputs['SameTrackingAllYears']
         
         #Temporary line
         #self.slope_in_rot_axis_direction = 0
