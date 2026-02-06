@@ -53,10 +53,13 @@ InclinationLimit:
 TrackingControlVectorFile:
    Value: anti_back
    Type: string
-   Definition: Name of the CSV file containing the tracking vector for balanced-tracking or 
-      custom-tracking if Tracking_control is respectively 1 or 2 (pay attention to the format it should have).
+   Definition: Name of the CSV file containing 
+      - TrackingControl=1 the tracking vector for balanced-tracking (boolean values 
+                  for anti- or back-tracking)
+      - TrackingControl=2 the custom-tracking angles (in degrees)
+      (pay attention to the format it should have).
       The file lives in INPUTS/AV_CENTRAL/
-      .csv extension added automatically within the I/O function.
+      The .csv extension added automatically within the method
 SameTrackingAllYears:
    Value: 1
    Type: integer

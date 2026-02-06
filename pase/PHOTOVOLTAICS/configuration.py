@@ -84,8 +84,12 @@ class PV_Configuration_3D:
     
     def __init__(self, PV_i, sun_vector, ind_day_time, sim_start_year, sim_end_year, precision_level_sun, visualization=False):
         
-        if ((precision_level_sun != 3) and (PV_i['RotationAxisNumber'] == 1) and (PV_i['Tracking_control'] > 0)):
-            PASE_Logger('When having a one-rotation axis PV central with the option Tracking_Control on 1 or 2, the PrecisionLevelOnSunPosition parameter should be set to 3.', 'ERROR', 'value')
+        if ((precision_level_sun != 3)
+                and (PV_i['RotationAxisNumber'] == 1)
+                and (PV_i['TrackingControl'] > 0)):
+            PASE_Logger('When having a one-rotation axis PV central with the option '
+                        'TrackingControl on 1 or 2, the PrecisionLevelOnSunPosition '
+                        'parameter should be set to 3.', 'ERROR', 'value')
         
         PV_i = self.get_dict_default_parameters(PV_i)
         
@@ -132,15 +136,23 @@ class PV_Configuration_3D:
             
             
         else:
-            if PV_i['Tracking_control'] == 0 or PV_i['Tracking_control'] == 1: #Always backt-tracking or balanced tracking activated, the external file contains 0 and 1 values for anti-tracking and back-tracking operation        
+            if PV_i['TrackingControl'] == 0 or PV_i['TrackingControl'] == 1:
+                # Always back-tracking or balanced tracking activated, the external
+                # file contains 0 and 1 values for anti-tracking and back-tracking
+                # operation
                 self.get_tiltY_along_time(sun_vector,
-                                          PV_i['Tracking_control'],
-                                          PV_i['Tracking_control_vector_file'],
-                                          PV_i['Inclination_limit']*np.pi/180)                
-            else:  #Custom tracking activated, the external file contains the exacte inclination angles of the PV modules along time
+                                          PV_i['TrackingControl'],
+                                          PV_i['TrackingControlVectorFile'],
+                                          np.deg2rad(PV_i['InclinationLimit']))
+
+            else:
+                # Custom tracking activated, the external file contains the exact
+                # inclination angles of the PV modules along time.
                 self.tiltY_along_time, self.tiltY_along_time_years = self.get_tiltY_from_external_file()
             
-            if ((PV_i['Tracking_control'] == 0) or (self.same_track_all_years == 1)): #If it is always back-tracking or the same strategy of tracking for all the years simulated ==> Creation of a list of polydatas
+            if ((PV_i['TrackingControl'] == 0) or (self.same_track_all_years == 1)):
+                #If it is always back-tracking or the same strategy of tracking for all
+                # the years simulated ==> Creation of a list of polydatas
                 self.PV_central_PD = []
                 self.loop_on_the_tilts_along_time(self.tiltY_along_time, PV_block_PD)
                 
@@ -347,9 +359,9 @@ class PV_Configuration_3D:
                     self.tiltY_along_time_years[str(yr)] = self.tiltY_along_time
                     count+=1
         
-        else: # Always back_tracking option
+        else:  # Always back_tracking option
             self.get_limitated_angle(limit_angle)
-            self.tiltY_along_time = self.tiltY_along_time*180/np.pi
+            self.tiltY_along_time = np.rad2deg(self.tiltY_along_time)
         
     def get_tiltY_from_external_file(self):        
         
@@ -364,12 +376,19 @@ class PV_Configuration_3D:
             vector = np.array(vector_i['Tilt'])
             
             if len(vector) != n_ts_1day*365:
-                PASE_Logger('When choosing option 1 for the parameter Same_tracking_all_years of the AV_CENTRAL, your tracking control file must have the length of one non leap year', 'ERROR', 'value')
+                PASE_Logger('When choosing option 1 for the parameter '
+                            'SameTrackingAllYears of the AV_CENTRAL, the tracking '
+                            'control file must have the length of one non leap year',
+                            'ERROR', 'value')
             vector = vector[self.day_time_ind]
         
         else:            
             if len(vector_i['Tilt']) != n_ts_1day*365*(self.sim_end_year+1-self.sim_start_year):
-                PASE_Logger('When choosing option 0 for the parameter Same_tracking_all_years of the AV_CENTRAL, the tracking control file must contain all the years of your simulation but without the 29th february for leap years.', 'ERROR', 'value')
+                PASE_Logger('When choosing option 0 for the parameter '
+                            'SameTrackingAllYears of the AV_CENTRAL, the tracking '
+                            'control file must contain all the years of your simulation '
+                            'but without the 29th february for leap years.',
+                            'ERROR', 'value')
             else:
                 count = 0
                 for yr in range(self.sim_start_year, self.sim_end_year+1, 1):                       
