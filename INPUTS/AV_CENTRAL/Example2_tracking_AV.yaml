@@ -51,7 +51,7 @@ InclinationLimit:
    Unit: dimensionless [°]
    Definition: Limitation angle of the tracker
 TrackingControlVectorFile:
-   Value: anti_back
+   Value: anti_back_2005
    Type: string
    Definition: Name of the CSV file containing 
       - TrackingControl=1 the tracking vector for balanced-tracking (boolean values 
