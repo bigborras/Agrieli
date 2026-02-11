@@ -34,6 +34,38 @@ TiltY:
    Limit: [-90, 90]
    Unit: degree [°]
    Definition: Tilt of the photovoltaic block around the y axis which would be the potential main axis of rotation
+TrackingControl:
+   Value: 1
+   Type: integer
+   Limit: [0, 2]
+   Unit: dimensionless [-]
+   Definition: Control law of the one-axis tracker; 
+      0 = always back-tracking ;
+      1 = balanced-tracking, given vector of anti-tracking and back-tracking decisions along time (vector of 0 and 1) ;
+      2 = custom-tracking, given vector of tilts along time (the given vector must be the same length as the weather data).
+      IMPORTANT note, when value is 1 or 2, parameter PrecisionLevelOnSunPosition of the SCENARIO input file MUST have value 3.
+InclinationLimit:
+   Value: 80
+   Type: integer
+   Limit: [0, 90]
+   Unit: dimensionless [°]
+   Definition: Limitation angle of the tracker
+TrackingControlVectorFile:
+   Value: anti_back_2005
+   Type: string
+   Definition: Name of the CSV file containing 
+      - TrackingControl=1 the tracking vector for balanced-tracking (boolean values 
+                  for anti- or back-tracking)
+      - TrackingControl=2 the custom-tracking angles (in degrees)
+      (pay attention to the format it should have).
+      The file lives in INPUTS/AV_CENTRAL/
+      The .csv extension added automatically within the method
+SameTrackingAllYears:
+   Value: 1
+   Type: integer
+   Limit: [0, 1]
+   Unit: dimensionless [-]
+   Definition: One non-leap year tracking control file to be used for all the years of the simulations, strategy for the 28th februray repeated for the 29th (1) or tracking control file containing all the years simulated with different strategies depending on the year without the 29ths February (0)
 Height:
    Value: 1.22
    Type: float
