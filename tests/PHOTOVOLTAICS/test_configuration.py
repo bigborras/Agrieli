@@ -31,7 +31,15 @@ except FileNotFoundError:
 
 pv_dict = Inputs_aggregator([pv_module_params, pv_central_params]).aggregated_inputs
 
-pv_central = PV_Configuration_3D(pv_dict, np.array([0, 0, 1]))
+sun_vect = np.array([0, 0, 1])
+ind_daytime = 0
+sim_start_year = 2005
+sim_end_year = 2005
+precision_level_sun = 1
+
+pv_central = PV_Configuration_3D(pv_dict, sun_vect, ind_daytime,
+                               sim_start_year, sim_end_year, precision_level_sun)
+
 first_panel = pv_central.create_first_panel()
 PV_block_polydata, xyz = pv_central.create_block_of_panels(first_panel)
 
