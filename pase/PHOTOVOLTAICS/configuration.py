@@ -369,12 +369,10 @@ class PV_Configuration_3D:
             if self.same_track_all_years == 1:
                 self.apply_balanced_tracking(vctr, true_tracking_angle, tiltY_corrected, limit_angle)
             else:
-                count = 0
                 self.tiltY_along_time_years = {}
                 for yr in range(self.sim_start_year, self.sim_end_year+1, 1):
                     self.apply_balanced_tracking(vctr_years[str(yr)], true_tracking_angle, tiltY_corrected, limit_angle)
                     self.tiltY_along_time_years[str(yr)] = self.tiltY_along_time
-                    count+=1
         
         else:  # Always back_tracking option
             self.get_limitated_angle(limit_angle)
@@ -386,6 +384,7 @@ class PV_Configuration_3D:
                                           self.vector_file + '.csv'),
                              delimiter = ',|;', index_col=None, engine='python')
         fq=get_sampling_period(vector_i['Datetime'], format='%d-%m-%Y %H:%M:%S')
+        # Compute the number of timestep in a day depending on the frequency of tilt data
         n_ts_1day = 86400/(int(fq[:-1]))
         vctr_years = {}
         

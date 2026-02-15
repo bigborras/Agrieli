@@ -250,11 +250,11 @@ class PV_Production:
         
         sun_vect_central_coord = self.get_sun_vect_in_central_coord(sun_vect)
         
-        if self.n_rot_axis == 0:
+        if self.n_rot_axis == 0: # Fixed panels
             
-            tiltY = self.tiltY*np.ones((len(sun_vect[:,0])))
+            tiltY = self.tiltY*np.ones((len(sun_vect[:,0]))) # Create an array with the same length as sun positions vector with the fixed tilt
                         
-        elif self.n_rot_axis == 1:
+        elif self.n_rot_axis == 1: # One rotation axis
             
             if self.tracking_control == 0 or self.tracking_control == 1: #Always back-tracking or balanced-tracking, the back-tracking angles are calculated
                 
@@ -290,11 +290,12 @@ class PV_Production:
     
     def get_tiltY_from_external_file(self, yr, sun_vect):        
         
+        # Read the csv file for the balanced or custom tracking angles
         vector = pd.read_csv(os.path.join('INPUTS', 'AV_CENTRAL',
                                           self.vector_file + '.csv'),
                              delimiter = ',|;', index_col=None, engine='python')
         
-        if self.same_track_all_years == 1:
+        if self.same_track_all_years == 1:    # The same year of tracking angles is used for all the years simulated. Controle that the file has the proper length.
             vector = np.array(vector['Tilt'])
             if not calendar.isleap(int(yr)):
                 n_ts_1day = len(sun_vect[:,0])/365
@@ -304,11 +305,11 @@ class PV_Production:
             elif calendar.isleap(int(yr)):
                 n_ts_1day = len(sun_vect[:,0])/366
                 if len(vector) != n_ts_1day*365:
-                    PASE_Logger('When choosing option 1 for the parameter Same_tracking_all_years of the AV_CENTRAL, your tracking control file must have the length of one non leap year', 'ERROR', 'value')
+                    PASE_Logger('When choosing option 1 for the parameter Same_tracking_all_years of the AV_CENTRAL, your tracking control file must have the length of one non leap year, without the 29th February if leap year', 'ERROR', 'value')
                 else:
                     vector = np.insert(vector, 59*n_ts_1day, vector[(59*n_ts_1day)-1:(59*n_ts_1day)-1+n_ts_1day])
         
-        else:
+        else: # There must be multiple years of tracking angles in the controle file. Extract the tracking angles for the year needed. 
             new_index = pd.date_range("01-01-" + str(self.sim_start_year)
                                       + " 00:00:00",
                                       "31-12-" + str(self.sim_end_year)
