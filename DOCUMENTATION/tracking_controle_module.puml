@@ -1,0 +1,65 @@
+@startuml
+title UML Activity Diagram – Tracking Control Functionality
+
+start
+:Read input parameters:
+- RotationAxisNumber
+- Tracking_control
+- Tracking_control_vector_file
+- Same_tracking_all_years
+- Inclination_limit;
+
+if (RotationAxisNumber = 0?) then (Yes)
+  :Fixed system;
+  :Constant inclination;
+else (1)
+  :RotationAxisNumber = 1;
+
+  switch (Tracking_control)
+    case (0 – Permanent back-tracking)
+      :Use NREL algorithm;
+      :Apply Inclination_limit;
+    case (1 – Balanced-tracking)
+      :Read Tracking_control_vector_file (same time step as weather data);
+      :0 = anti-tracking, 1 = back-tracking (NREL algorithm);
+      :Apply Inclination_limit;
+      if (SameTrackingAllYears) then (== 1)
+        : Tracking file length = 1 non-leap year;
+      else (== 0) 
+        : Tracking file length = 1 non-leap year x number of simulated years;
+      endif
+
+    case (2 – Custom-tracking)
+      :Read Tracking_control_vector_file (same time step as weather data);
+      :Exact inclination values given for each timestep;
+      if (SameTrackingAllYears) then (== 1)
+        : Tracking file length = 1 non-leap year;
+      else (== 0) 
+        : Tracking file length = 1 non-leap year x number of simulated years;
+      endif
+  endswitch
+
+endif
+
+fork
+:configuration.py module;
+:Compute panel inclination over time according to Tracking_control and Same_tracking_all_years options;
+:Apply Inclination_limit if required (if Tracking_control = 0 or 1);
+:Generate 3D configuration (PV_central_PD structure):
+- Fixed: single polydata
+- One-axis, same yearly strategy: list of polydatas
+- One-axis, different yearly strategy: dictionary {year: list of polydatas};
+fork again
+:production.py module;
+:Compute panel inclination over time according to Tracking_control and Same_tracking_all_years options;
+:Apply Inclination_limit if required (if Tracking_control = 0 or 1);
+:Use inclination for electrical yield calculation;
+end fork
+
+:light.py module;
+:Read PV_central_PD structure;
+:Adapt to its format;
+:Compute light on crops;
+
+stop
+@enduml
