@@ -356,7 +356,7 @@ class PV_Configuration_3D:
                     
         sun_vect_central_coord = self.get_sun_vect_in_central_coord(sun_vect)
         true_tracking_angle = self.get_true_tracking_angle(sun_vect_central_coord)
-        self.TiltY_true_tracking = true_tracking_angle*180/np.pi
+        self.TiltY_true_tracking = np.rad2deg(true_tracking_angle)
         backT_corr_angle = self.get_backT_corr_angle(true_tracking_angle)
         tiltY_corrected = self.get_corrected_tracking_angle(true_tracking_angle,
                                                              backT_corr_angle)
@@ -446,11 +446,11 @@ class PV_Configuration_3D:
         # rotation axis (see the previous framework to complete)
         sun_vect_CC = np.zeros((len(sun_vect[:,0]),3))
             
-        sun_vect_CC[:,0] = sun_vect[:,0]*np.cos(self.azimut*np.pi/180)\
-            - sun_vect[:,1]*np.sin(self.azimut*np.pi/180)
+        sun_vect_CC[:,0] = sun_vect[:,0]*np.cos(np.deg2rad(self.azimut))\
+            - sun_vect[:,1]*np.sin(np.deg2rad(self.azimut))
                                                      
-        sun_vect_CC[:,1] = sun_vect[:,0]*np.sin(self.azimut*np.pi/180)\
-            + sun_vect[:,1]*np.cos(self.azimut*np.pi/180)
+        sun_vect_CC[:,1] = sun_vect[:,0]*np.sin(np.deg2rad(self.azimut))\
+            + sun_vect[:,1]*np.cos(np.deg2rad(self.azimut))
                                                        
         sun_vect_CC[:,2] = sun_vect[:,2]
         

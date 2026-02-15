@@ -19,7 +19,7 @@ class PV_Production:
         
         self.bifaciality = inputs['Bifaciality']
         self.bifaciality_factor = inputs['Bifaciality_factor']
-        self.azimut = inputs['CentralAzimut']*np.pi/180
+        self.azimut = np.deg2rad(inputs['CentralAzimut'])
         panel_peak_power = inputs['Panel_Peak_Power']
         self.panel_area = inputs['PanelDimensionX']*inputs['PanelDimensionY']
         self.panel_efficiency = panel_peak_power/(self.panel_area*1000)
@@ -30,7 +30,7 @@ class PV_Production:
         self.tiltY = inputs['TiltY']
         self.tracking_control = inputs['TrackingControl']
         self.vector_file = inputs['TrackingControlVectorFile']
-        self.inclination_limit = inputs['InclinationLimit']*np.pi/180
+        self.inclination_limit = np.deg2rad(inputs['InclinationLimit'])
         self.same_track_all_years = inputs['SameTrackingAllYears']
         
         #Temporary line
@@ -181,7 +181,7 @@ class PV_Production:
         one = np.ones((len(Ai)))
         zero_vector = np.zeros((len(Ai)))  # TODO   remove ? this is unused
         
-        tilt = tiltY*np.pi/180
+        tilt = np.deg2rad(tiltY)
         
         direct_component = (BHI + DHI*Ai)*Rb*(one - SF)
         
@@ -203,7 +203,7 @@ class PV_Production:
         panels_normal_init = np.array((init_panel_normal))
         zenith = np.array([[0,0,1]])
         panels_tilt_rad = np.zeros((len(sun_vect[:,0]),1))
-        panels_tilt_rad[:,0] = tiltY*np.pi/180
+        panels_tilt_rad[:,0] = np.deg2rad(tiltY)
         rotation_vector1 = panels_tilt_rad*rot_axis_init
         rotation_vector2 = -self.azimut*zenith
         rotation1 = R.from_rotvec(rotation_vector1)
@@ -215,7 +215,7 @@ class PV_Production:
     
     def get_cos_angle_btw_light_and_zenith(self, app_zenith):
         
-        cos_teta_z = np.cos(app_zenith*np.pi/180)
+        cos_teta_z = np.cos(np.deg2rad(app_zenith))
         
         return cos_teta_z
     
@@ -259,7 +259,7 @@ class PV_Production:
             if self.tracking_control == 0 or self.tracking_control == 1: #Always back-tracking or balanced-tracking, the back-tracking angles are calculated
                 
                 true_tracking_angle = self.get_true_tracking_angle(sun_vect_central_coord)
-                self.TiltY_true_tracking = true_tracking_angle*180/np.pi
+                self.TiltY_true_tracking = np.rad2deg(true_tracking_angle)
                 backT_corr_angle = self.get_backT_corr_angle(true_tracking_angle)
                 tiltY_corrected = self.get_corrected_tracking_angle(true_tracking_angle,
                                                                      backT_corr_angle)
@@ -279,7 +279,7 @@ class PV_Production:
                     tiltY[ind_1] = tiltY_corrected[ind_1]
             
                 tiltY_limited = self.get_limitated_angle(tiltY_corrected)
-                tiltY = tiltY_limited*180/np.pi
+                tiltY = np.rad2deg(tiltY_limited)
                 
             else: #Custom tracking activated, the external file contains the exacte inclination angles of the PV modules along time
                 
