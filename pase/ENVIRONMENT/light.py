@@ -919,6 +919,8 @@ class Ray_casting_scene:
         ----------
         Sun_P_map_to_visualize : integer
             id of the sun position in the sun positions sampled vector
+        year : string, optional
+            If there is a rotation axis and that the tracking strategies are different from one year to another, this specify the year to use. The default is None.
 
         Returns
         -------
@@ -929,26 +931,24 @@ class Ray_casting_scene:
         if type(self.geometry) == list:
             geo = self.geometry[Sun_P_map_to_visualize]
             dir_maskk = self.dir_mask
-            y = ""
+            year = ""
         elif type(self.geometry) == dict:
-            if year is None:
-                yr, geoo = next(iter(self.geometry.items()))
-                geo = geoo[Sun_P_map_to_visualize]
-                yr, dir_maskk = next(iter(self.dir_mask_years.items()))
-                y = yr
+            if year is None: # if a year is not chosen, the first year of the simulations is chosen for visualisation (when SameTrackingAllYears=0)
+                year, geometries_along_time = next(iter(self.geometry.items())) # Select first items of the dictionnary
+                geo = geometries_along_time[Sun_P_map_to_visualize]
+                year, dir_maskk = next(iter(self.dir_mask_years.items())) # Select first items of the dictionnary
             else:
                 geo = self.geometry[year][Sun_P_map_to_visualize]
                 dir_maskk = self.dir_mask_years[year]
-                y = year
         else:
             geo = self.geometry
             dir_maskk = self.dir_mask
-            y = ""
+            year = ""
 
         open_pyvista_3D_visualization(self.sourcepoints[:, :-1],
                                       dir_maskk[:, Sun_P_map_to_visualize],
                                       geo,
-                                      "Direct map of the daylight timestep "+ str(Sun_P_map_to_visualize) + " " + str(y) +" [-]")
+                                      "Direct map of the daylight timestep "+ str(Sun_P_map_to_visualize) + " " + str(year) +" [-]")
 
     def visualize_diffuse_light_map(self, Sun_P_map_to_visualize, year=None):
         """
