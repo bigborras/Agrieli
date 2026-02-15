@@ -14,7 +14,7 @@ from pase.user_support_tools import PASE_Logger
 from pase.DATA_MANAGEMENT.yaml_inputs_provider import YAML_Inputs_provider, Inputs_aggregator
 from pase.DATA_MANAGEMENT.input_checker import InputsEvaluator
 from pase.DATA_MANAGEMENT.weather_data_provider import Weather_data
-from pase.DATA_MANAGEMENT.output.save_csv import save_csv
+from pase.DATA_MANAGEMENT.OUTPUT.save_csv import save_csv
 from pase.PHOTOVOLTAICS.configuration import PV_Configuration_3D
 from pase.ENVIRONMENT.light import Sun_positions_sampled, Sun_positions, Light
 from pase.ENVIRONMENT.light import Ray_casting_scene
@@ -60,6 +60,10 @@ Sun_positions_complete = Sun_positions(Loc_1['Latitude'],
 # Creation of the 3D PV central
 PV_1_3Dconfig = PV_Configuration_3D(PV_params_dict,
                                     Sun_positions_samp.solar_vector,
+                                    Sun_positions_samp.ind_daytime,
+                                    Loc_1['SimulationStartingYear'],
+                                    Loc_1['SimulationEndingYear'],
+                                    Loc_1['PrecisionLevelOnSunPosition'],
                                     visualization=True)  # !!!! Problem with rotation angle that are negative
 
 # Initiation of the object containing points of interest to compute light
@@ -105,7 +109,7 @@ Light_instance = Light(WD.nyears_data, Sun_positions_complete, Loc_1['DiffuseSky
 
 # Instantiation of light ray casting model (direct and diffuse) with points of interest and scene
 L = Ray_casting_scene(mesh=M,
-                      geometry=PV_1_3Dconfig.PV_central_PD,
+                      geometry=PV_1_3Dconfig,
                       discrete_sky=discrete_sky)
 
 # Run light ray casting model (direct and diffuse) with points of interest and scene
@@ -117,11 +121,11 @@ L.get_light_maps(Sun_positions_samp.solar_vector,
 L.get_daily_irradiation_map(Sun_positions_samp.SP,
                             Light_instance.data,
                             visualization=True,
-                            year=2008, julian_day=5)
+                            year=2012, julian_day=5)
 
 L.visualize_direct_light_map(1)
 L.visualize_diffuse_light_map(10)
-L.visualize_daily_irrad_map(2008, 150)
+L.visualize_daily_irrad_map(2012, 150)
 
 #DiffuseGround = L.Get_diffuse_map_byFlag(Flags=["wheat","corn"])
 #DirectGround = L.Get_direct_map_byFlag(Flags=["crop"])
@@ -217,7 +221,7 @@ merged.plot()
 """
 
 # PV production model based on a geometric approach
-PV_central = PV_Production(PV_params_dict)
+PV_central = PV_Production(PV_params_dict, Loc_1['SimulationStartingYear'], Loc_1['SimulationEndingYear'])
 PV_central.get_several_years_of_electricity_production(Sun_positions_complete, Light_instance.data, WD.nyears_data)
 
 
@@ -231,11 +235,11 @@ agro_results = run_crop_simu(crop_config, option_2D, WD.nyears_daily_data,
 
 if crop_config['CropModel'] == ('simple' or 'stics'):
     visualize_map_of_a_variable(crop_config, agro_results, 'Fresh_yield',
-                                PV_1_3Dconfig.PV_central_PD, M, 2008, 
+                                PV_1_3Dconfig.PV_central_PD, M, 2012, 
                                 MM_DD='10-10', unit='g/m²')
     save_csv('mean_data.csv', agro_results, ['Dry_yield', 'Biomass'])
 else:
     visualize_map_of_a_variable(crop_config, agro_results,'BM',
-                                PV_1_3Dconfig.PV_central_PD, M, 2008,
+                                PV_1_3Dconfig.PV_central_PD, M, 2012,
                                 MM_DD='10-10', unit='t/ha')
     save_csv('mean_data.csv', agro_results, ['BM'])

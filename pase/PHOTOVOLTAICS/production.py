@@ -64,7 +64,6 @@ class PV_Production:
                 app_zenith = SP.sp_nonleapY['apparent_zenith'].to_numpy()
             
             tiltY, sv_CC = self.get_tiltY_along_time(sun_vect, year)
-            self.tiltY = tiltY
             self.tiltY_along_time[year] = tiltY
             SF_front, SF_rear = self.get_shading_factor(sv_CC, tiltY)
             
