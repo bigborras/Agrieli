@@ -8,6 +8,7 @@
 import numpy as np
 import pandas as pd
 import os
+import calendar
 from scipy.spatial.transform import Rotation as R
 from pase.DATA_MANAGEMENT.helpers import get_sampling_period
 from pase.user_support_tools import PASE_Logger
@@ -55,7 +56,7 @@ class PV_Production:
         
         for year in light.keys():
             
-            if int(year)%4 == 0:
+            if calendar.isleap(int(year)):
                 sun_vect = SP.sun_vect_leapY
                 app_zenith = SP.sp_leapY['apparent_zenith'].to_numpy()
                 
@@ -295,12 +296,12 @@ class PV_Production:
         
         if self.same_track_all_years == 1:
             vector = np.array(vector['Tilt'])
-            if int(yr)%4 != 0:
+            if not calendar.isleap(int(yr)):
                 n_ts_1day = len(sun_vect[:,0])/365
                 if len(vector) != n_ts_1day*365:
                     PASE_Logger('When choosing option 1 for the parameter Same_tracking_all_years of the AV_CENTRAL, your tracking control file must have the length of one non leap year', 'ERROR', 'value')
                     
-            elif int(yr)%4 == 0:
+            elif calendar.isleap(int(yr)):
                 n_ts_1day = len(sun_vect[:,0])/366
                 if len(vector) != n_ts_1day*365:
                     PASE_Logger('When choosing option 1 for the parameter Same_tracking_all_years of the AV_CENTRAL, your tracking control file must have the length of one non leap year', 'ERROR', 'value')
