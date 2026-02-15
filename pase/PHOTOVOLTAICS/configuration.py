@@ -154,25 +154,42 @@ class PV_Configuration_3D:
                 #If it is always back-tracking or the same strategy of tracking for all
                 # the years simulated ==> Creation of a list of polydatas
                 self.PV_central_PD = []
-                self.loop_on_the_tilts_along_time(self.tiltY_along_time, PV_block_PD)
+                self.create_centrals_along_time(self.tiltY_along_time, PV_block_PD)
                 
             else: # If there are different control strategies of the trackers on the simulated years ==> Creation of a dictionnary of lists of polydatas (as much list as the number of years simulated)
                 PV_central_PD_years = {}
                 for yr in range(self.sim_start_year, self.sim_end_year+1, 1):
                     self.PV_central_PD = []
-                    self.loop_on_the_tilts_along_time(self.tiltY_along_time_years[str(yr)], PV_block_PD)
+                    self.create_centrals_along_time(self.tiltY_along_time_years[str(yr)], PV_block_PD)
                     PV_central_PD_years[str(yr)] = self.PV_central_PD
                 self.PV_central_PD = PV_central_PD_years
                         
                         
-    def loop_on_the_tilts_along_time(self, tiltY_a_t, PV_block_PD):
+    def create_centrals_along_time(self, tiltY_a_t, PV_block_PD):
+        """
+        Method that creates PV centrals with different tilts along time under the form of a list of polydata.
+
+        Parameters
+        ----------
+        tiltY_a_t : array
+            Array giving the tilt of the 1-axis rotation system along time during one year.
+        PV_block_PD : pyvista polydata
+            Polydata representing a block of PV modules.
+
+        Returns
+        -------
+        None.
+
+        """
         
         counter_viz = 0
         for tilt in tiltY_a_t:
             PV_block_tilted = self.rotation_1st_axis(PV_block_PD, tilt)
             PV_central, PV_central_mb = self.create_central(PV_block_tilted)
             self.PV_central_PD.append(PV_central)
-
+            
+            # If visualization is activated, let the user choose to continue to 
+            # visualise each central polydata or to stop the visualisation
             if self.visualization:
                 counter_viz += 1
             # Prompt : keep showing PV structure ?
@@ -368,7 +385,7 @@ class PV_Configuration_3D:
         vector_i = pd.read_csv(os.path.join('INPUTS', 'AV_CENTRAL',
                                           self.vector_file + '.csv'),
                              delimiter = ',|;', index_col=None, engine='python')
-        fq=get_sampling_period(vector_i['Datetime'], format='%d-%m-%y %H:%M')
+        fq=get_sampling_period(vector_i['Datetime'], format='%d-%m-%Y %H:%M:%S')
         n_ts_1day = 86400/(int(fq[:-1]))
         vctr_years = {}
         

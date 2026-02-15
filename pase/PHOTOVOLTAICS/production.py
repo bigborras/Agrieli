@@ -312,7 +312,7 @@ class PV_Production:
                                       + " 00:00:00",
                                       "31-12-" + str(self.sim_end_year)
                                       + " 23:59:00",
-                                      freq=get_sampling_period(vector['Datetime'], format='%d-%m-%y %H:%M'))
+                                      freq=get_sampling_period(vector['Datetime'], format='%d-%m-%Y %H:%M:%S'))
             vector = vector.set_index(new_index)
             vector = vector.loc[vector.index.year==int(yr)]
             vector = np.array(vector['Tilt'])
