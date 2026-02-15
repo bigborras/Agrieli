@@ -960,6 +960,8 @@ class Ray_casting_scene:
         ----------
         Sun_P_map_to_visualize : integer
             id of the sun position in the sun positions sampled vector
+         year : string, optional
+             If there is a rotation axis and that the tracking strategies are different from one year to another, this specify the year to use. The default is None.
 
         Returns
         -------
@@ -971,22 +973,22 @@ class Ray_casting_scene:
             geo = self.geometry[Sun_P_map_to_visualize]
             diffuse_shaded_weights_map = self.diffuse_shaded_weights_map[:,
                                          Sun_P_map_to_visualize, :]
-            y = "daylight timestep " + str(Sun_P_map_to_visualize)
+            lgd_msg = "daylight timestep " + str(Sun_P_map_to_visualize)
         elif type(self.geometry) == dict:
-            if year is None:
-                yr, geoo = next(iter(self.geometry.items()))
-                geo = geoo[Sun_P_map_to_visualize]
-                yr, diff = next(iter(self.diffuse_shaded_weights_map_years.items()))
+            if year is None: # if a year is not chosen, the first year of the simulations is chosen for visualisation (when SameTrackingAllYears=0)
+                yr, geometries_along_time = next(iter(self.geometry.items())) # Select first items of the dictionnary
+                geo = geometries_along_time[Sun_P_map_to_visualize]
+                yr, diff = next(iter(self.diffuse_shaded_weights_map_years.items())) # Select first items of the dictionnary
                 diffuse_shaded_weights_map = diff[:, Sun_P_map_to_visualize, :]
-                y = "daylight timestep " + str(Sun_P_map_to_visualize) + " " + yr
+                lgd_msg = "daylight timestep " + str(Sun_P_map_to_visualize) + " " + yr
             else:
                 geo = self.geometry[year][Sun_P_map_to_visualize]
                 diffuse_shaded_weights_map = self.diffuse_shaded_weights_map_years[year][:, Sun_P_map_to_visualize, :]
-                y = "daylight timestep " + str(Sun_P_map_to_visualize) + " " + year
+                lgd_msg = "daylight timestep " + str(Sun_P_map_to_visualize) + " " + year
         else:
             geo = self.geometry
             diffuse_shaded_weights_map = self.diffuse_shaded_weights_map
-            y = ""
+            lgd_msg = ""
 
         try:
             map_to_display = np.array(diffuse_shaded_weights_map.sum(axis=1))
@@ -998,7 +1000,7 @@ class Ray_casting_scene:
         open_pyvista_3D_visualization(self.sourcepoints[:, :-1],
                                       np.array(map_to_display, dtype=np.float32),
                                       geo,
-                                      "Unweighted shaded diffuse fuzzy mask " + y + " [-]")
+                                      "Unweighted shaded diffuse fuzzy mask " + lgd_msg + " [-]")
 
     def visualize_daily_irrad_map(self, year, julian_day):
         """
