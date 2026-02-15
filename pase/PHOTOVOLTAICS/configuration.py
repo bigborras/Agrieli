@@ -82,7 +82,7 @@ class MultiBlock_PASE(pyV.MultiBlock):
 
 class PV_Configuration_3D:
     
-    def __init__(self, PV_i, sun_vector, ind_day_time, sim_start_year, sim_end_year, precision_level_sun, visualization=False):
+    def __init__(self, PV_i, sun_vector, ind_daytime, sim_start_year, sim_end_year, precision_level_sun, visualization=False):
         
         if ((precision_level_sun != 3)
                 and (PV_i['RotationAxisNumber'] == 1)
@@ -113,7 +113,7 @@ class PV_Configuration_3D:
         self.rot_axis_nbr = PV_i['RotationAxisNumber']
         self.vector_file = PV_i['TrackingControlVectorFile']
         self.same_track_all_years = PV_i['SameTrackingAllYears']
-        self.day_time_ind = ind_day_time
+        self.ind_daytime = ind_daytime
         self.sim_start_year = sim_start_year
         self.sim_end_year = sim_end_year
         
@@ -397,7 +397,7 @@ class PV_Configuration_3D:
                             'SameTrackingAllYears of the AV_CENTRAL, the tracking '
                             'control file must have the length of one non leap year',
                             'ERROR', 'value')
-            vector = vector[self.day_time_ind]
+            vector = vector[self.ind_daytime]
         
         else:            
             if len(vector_i['Tilt']) != n_ts_1day*365*(self.sim_end_year+1-self.sim_start_year):
@@ -411,7 +411,7 @@ class PV_Configuration_3D:
                 for yr in range(self.sim_start_year, self.sim_end_year+1, 1):                       
                     vector = np.array(vector_i['Tilt'])[int(count*n_ts_1day*365):int((count+1)*n_ts_1day*365)]
                     count+=1
-                    vector = vector[self.day_time_ind]
+                    vector = vector[self.ind_daytime]
                     vctr_years[str(yr)] = vector
         
         return vector, vctr_years
