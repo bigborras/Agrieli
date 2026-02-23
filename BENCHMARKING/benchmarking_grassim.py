@@ -28,7 +28,7 @@ os.chdir(PROJECT_ROOT)
 from pase.user_support_tools import PASE_Logger
 from pase.DATA_MANAGEMENT.yaml_inputs_provider import YAML_Inputs_provider, Inputs_aggregator
 from pase.DATA_MANAGEMENT.weather_data_provider import Weather_data
-from pase.DATA_MANAGEMENT.output.save_csv import save_csv
+from pase.DATA_MANAGEMENT.OUTPUT.save_csv import save_csv
 from pase.PHOTOVOLTAICS.configuration import PV_Configuration_3D
 from pase.ENVIRONMENT.light import Sun_positions_sampled, Sun_positions, Light
 from pase.ENVIRONMENT.light import Ray_casting_scene
@@ -163,7 +163,7 @@ else:
 #Plots time series"
 ###################################################
 
-plot_variables([agro_results], ['exported_BM'], '2017-01-01', '2017-12-31')
+plot_variables([agro_results], ['ST','exported_BM','BM','SEA','BMGV','BMGR'], '2017-01-01', '2017-12-31')
 
 
 #################################################################################
