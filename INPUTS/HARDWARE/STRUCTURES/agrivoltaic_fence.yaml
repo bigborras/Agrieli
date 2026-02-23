@@ -16,6 +16,12 @@ PanelsPerGroup:
   Limit: [1, 100]
   Unit: dimensionless [-]
   Definition: Number of panels per pole in the structure
+PoleSpacingX:
+  Value: 1.0
+  Type: float
+  Limit: [0.2,4.0]
+  Unit: meters [m]
+  Definition: the distance of a pole from the center of the structure (e.g if you want 2 meters between 2 poles set this to 1) 
 PoleShape:
   Value: Cylinder
   Type: string
@@ -88,12 +94,95 @@ PurlinRadius:
   Limit: [0.01, 50.0]
   Unit: meters [m]
   Definition: Purlin radius (used in case of cylindrical purlin)
+NumberOfPurlins:
+  Value: 5
+  Type: integer
+  Limit: [1, 10]
+  Definition: Number of Purlin for one group
+
+RafterShape:
+  Value: Cylinder
+  Type: string
+  Choices: [Square, Rectangle, Cylinder]
+  Definition: shape of the rafter profile
+RafterWidth:
+  Value: 0.2
+  Type: float
+  Limit: [0.01, 10.0]
+  Unit: meters [m]
+  Definition: rafter size along x (used in case of square or rectangular rafter)
+RafterHeight:
+  Value: 0.2
+  Type: float
+  Limit: [0.05, 10.0]
+  Unit: meters [m]
+  Definition: rafter size along y (used in case of square or rectangular rafter)
+RafterSide:
+  Value: 0.1
+  Type: float
+  Limit: [0.01, 50.0]
+  Unit: meters [m]
+  Definition: Pole side length (used in case of square rafter)
+RafterLength:
+  Value: 1.8
+  Type: float
+  Limit: [0.01, 50.0]
+  Unit: meters [m]
+  Definition: Pole size along z
+RafterRadius:
+  Value: 0.05
+  Type: float
+  Limit: [0.01, 50.0]
+  Unit: meters [m]
+  Definition: rafter radius (used in case of cylindrical rafter)
+NumberOfRafters:
+  Value: 3
+  Type: integer
+  Limit: [1, 10]
+  Definition: Number of Rafter for one group
+
+DiagonalShape:
+  Value: Cylinder
+  Type: string
+  Choices: [Square, Rectangle, Cylinder]
+  Definition: shape of the diagonal profile
+DiagonalWidth:
+  Value: 0.2
+  Type: float
+  Limit: [0.01, 10.0]
+  Unit: meters [m]
+  Definition: diagonal size along x (used in case of square or rectangular diagonal)
+DiagonalHeight:
+  Value: 0.2
+  Type: float
+  Limit: [0.05, 10.0]
+  Unit: meters [m]
+  Definition: diagonal size along y (used in case of square or rectangular diagonal)
+DiagonalSide:
+  Value: 0.1
+  Type: float
+  Limit: [0.01, 50.0]
+  Unit: meters [m]
+  Definition: Pole side length (used in case of square diagonal)
+DiagonalRadius:
+  Value: 0.05
+  Type: float
+  Limit: [0.01, 50.0]
+  Unit: meters [m]
+  Definition: diagonal radius (used in case of cylindrical diagonal)
+DiagonalEpsilon:
+  Value: 0.000001
+  Type: float
+  Limit: [0.000001, 0.000002]
+  Unit: dimensionless [-]
+  Definition: diagonal epsilon (used in case of cylindrical diagonal)
+
 StructureSpacingY:
   Value: 5.0
   Type: float
   Limit: [0.0, 50.0]
   Unit: meters [m]
-  Definition: Spacing along Y (interpreted by spacing_mode)
+  Definition: Spacing along Y
 StructureHeight:
   Value: 3.3
   Type: float

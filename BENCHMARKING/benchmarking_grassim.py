@@ -27,8 +27,11 @@ os.chdir(PROJECT_ROOT)
 
 from pase.user_support_tools import PASE_Logger
 from pase.DATA_MANAGEMENT.yaml_inputs_provider import YAML_Inputs_provider, Inputs_aggregator
-from pase.DATA_MANAGEMENT.weather_data_provider import Weather_data
-from pase.DATA_MANAGEMENT.OUTPUT.save_csv import save_csv
+from pase.DATA_MANAGEMENT.weather_data_provider import (fetch_weather_from_pvgis,
+                                                        get_cache_key,
+                                                        Weather_data)
+from pase.DATA_MANAGEMENT.OUTPUT.save_csv import save_mean_to_csv
+from pase.DATA_MANAGEMENT.OUTPUT.outputs_manager import OutputsManager
 from pase.PHOTOVOLTAICS.configuration import PV_Configuration_3D
 from pase.ENVIRONMENT.light import Sun_positions_sampled, Sun_positions, Light
 from pase.ENVIRONMENT.light import Ray_casting_scene
@@ -39,35 +42,62 @@ from pase.DATA_MANAGEMENT.input_checker import InputsEvaluator
 from pase.DATA_MANAGEMENT.visualization_in_3D import open_pyvista_3D_visualization
 from pase.ENVIRONMENT.sky_model import ReinhartSky
 from pase.DATA_MANAGEMENT.plots.generic_time_series import plot_variables
-
+from pase.DATA_MANAGEMENT.benchmarking import save_simulation_metadata
 PASE_Logger()
 
 ###############
 # Load inputs #
 ###############
 # Import of general parameters
-Loc_1 = YAML_Inputs_provider(file='Michamps.yaml', subpath='SCENARIOS').inputs
+Loc_1 = YAML_Inputs_provider(file='Example1_loc.yaml', subpath='SCENARIOS').inputs
 # Import PV system and PV modules parameters
-AV_1 = YAML_Inputs_provider(file='None.yaml', subpath='AV_CENTRAL').inputs
+AV_1 = YAML_Inputs_provider(file='Example1_AV.yaml', subpath='AV_CENTRAL').inputs
 PV_module_1 = YAML_Inputs_provider(file='PV_module_SigueSOL.yaml', subpath=os.path.join('HARDWARE','PV_MODULES')).inputs
-crop_config = YAML_Inputs_provider(file='grassim_Michamps.yml', subpath=os.path.join('CROPS', 'config')).inputs
+crop_config = YAML_Inputs_provider(file='grassim_example.yml', subpath=os.path.join('CROPS', 'config')).inputs
 
 # InputsEvaluator is there to safeguard computing time and memory usage by checking some parameters values
 input_checker = InputsEvaluator(Loc_1, AV_1)
 
 PV_params_dict = Inputs_aggregator([AV_1, PV_module_1]).aggregated_inputs
 
+om = OutputsManager(Loc_1['LocationName'],
+                    Loc_1['SimulationStartingYear'],
+                    Loc_1['SimulationEndingYear'])
+
+variant_dir = om.setup_variant(loc=Loc_1,
+                               av=AV_1,
+                               pv_module=PV_module_1,
+                               structure=dict(),  # pass empty dictionary
+                               crop_config=crop_config)
+
+cache_key = get_cache_key(Loc_1['Latitude'],
+                          Loc_1['Longitude'],
+                          Loc_1['SimulationStartingYear'],
+                          Loc_1['SimulationEndingYear'])
+
 ##################
 # Pre-processing #
 ##################
 # Import of weather data and computation of daily weather data
+lat = Loc_1['Latitude']
+lon = Loc_1['Longitude']
+start_year = Loc_1['SimulationStartingYear']
+end_year = Loc_1['SimulationEndingYear']
+
+raw_weather = om.load_or_fetch_weather(
+    key=cache_key,
+    fetch_fn=lambda: fetch_weather_from_pvgis(lat, lon, start_year, end_year)
+)
+
 WD = Weather_data(Loc_1['Latitude'],
                   Loc_1['Longitude'],
                   Loc_1['SimulationStartingYear'],
                   Loc_1['SimulationEndingYear'],
                   Loc_1['WeatherDataOption'],
+                  raw_weather,
                   Loc_1['WeatherFileName'],
-                  Loc_1['DailyWeatherFileName'])
+                  Loc_1['DailyWeatherFileName']
+                  )
 
 # Import sun positions, complete for the HDKR model and sampled for the direct light model
 Sun_positions_samp = Sun_positions_sampled(Loc_1['Latitude'],
@@ -146,16 +176,12 @@ if crop_config['CropModel'] == ('simple' or 'stics'):
     visualize_map_of_a_variable(crop_config, agro_results, 'Fresh_yield',
                                 PV_1_3Dconfig.PV_central_PD, M, Loc_1['SimulationStartingYear'],
                                 MM_DD='10-10', unit='g/m²')
-    save_csv('mean_data.csv', agro_results, ['Dry_yield', 'Biomass'])
+    save_mean_to_csv('mean_data.csv', agro_results, ['Dry_yield', 'Biomass'])
 else:
     visualize_map_of_a_variable(crop_config, agro_results,'BM',
                                 PV_1_3Dconfig.PV_central_PD, M, Loc_1['SimulationStartingYear'],
                                 MM_DD='10-10', unit='t/ha')
-    save_csv('mean_data_dates.csv', agro_results, ['BM','BMGV','BMGR','BMDV', 'BMDR','exported_BM', 'exported_N', 'exported_digestibleOM',
-                                                   'fert_min','fert_org','mineralization','immobilization','W','N_leached','N_from_rain','N2Oemisson',
-                                                   'GRO','fT','fPARi','fW','AET','ST','FNA','SEA','RNC','fN',
-                                                   'N_supply','N_demand', 'N_uptake', 'sward_height','FNH','PropNplant',
-                                                   'NGV','NGR','NDV','NDR'])
+    save_mean_to_csv('mean_data_dates.csv', agro_results, ['BM','exported_BM','ST'])
 
     #choosing variables among variable_to_save.yml
 
@@ -163,51 +189,7 @@ else:
 #Plots time series"
 ###################################################
 
-plot_variables([agro_results], ['ST','exported_BM','BM','SEA','BMGV','BMGR'], '2017-01-01', '2017-12-31')
-
-
-#################################################################################
-'''Adding a function to save simulation metadata and inputs'''
-#################################################################################
-
-def save_simulation_metadata(config, Loc_1, crop_config, output_path=os.path.join("OUTPUTS", "simulation_metadata.yaml")):
-        # Creating dictionary
-        metadata = {}
-
-        # Adding date and hour of simulation
-        metadata['date'] = datetime.now().isoformat()
-
-        # Finding Git commit hash
-        try:
-            commit_hash = subprocess.check_output(['git', 'rev-parse', 'HEAD']).decode('utf-8').strip()
-        except Exception as e:
-            commit_hash = f"Could not retrieve commit: {e}"
-        metadata['git_commit'] = commit_hash
-
-        # Adding parameters from YAML and csv files contents
-        try:
-            metadata['soil_init'] = YAML_Inputs_provider(file=os.path.join("CROPS","GRASSIM","soil",config['SoilInit'])).inputs
-            metadata['crop_init'] = YAML_Inputs_provider(file=os.path.join("CROPS","GRASSIM","crop",config['CropInit'])).inputs
-            metadata['kc_values'] = YAML_Inputs_provider(file=os.path.join("CROPS","GRASSIM","crop",config['Kc_values'])).inputs
-            metadata['pft_composition'] = YAML_Inputs_provider(file=os.path.join("CROPS","GRASSIM",config['PFT_composition'])).inputs
-            metadata['pft_values'] = pd.read_csv(os.path.join("INPUTS","CROPS","GRASSIM",config['PFT_values']), sep=";",decimal='.').to_dict(orient='list')
-            metadata['management'] = YAML_Inputs_provider(file=os.path.join("CROPS","GRASSIM","management",config['Management'])).inputs
-        except Exception as e:
-            metadata['error_loading_yaml_inputs'] = str(e)
-
-        # Adding others useful parameters
-        metadata['general_location_config'] = Loc_1
-        metadata['crop_config'] = crop_config
-
-        # Saving metadata dictionary into YAML file
-        with open(output_path, 'w', encoding='utf-8') as f:
-            yaml.dump(metadata, f, allow_unicode=True)
-
-        print(f"Simulation metadata saved to {output_path}")
-
-
-save_simulation_metadata(crop_config, Loc_1, crop_config)
-
+plot_variables([agro_results], ['ST'], '2020-01-01', '2020-12-31')
 
 #################################################################################
 """Functions to compute model performance index and save them in a csv file"""

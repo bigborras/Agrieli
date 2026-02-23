@@ -17,6 +17,7 @@ htmlcov/*
 *.prof
 *.out
 *.svg
+OUTPUTS/
 
 # STICS clutter
 *.sti
@@ -36,3 +37,6 @@ TEMPORARY_FILES/
 
 # IPython Notebook clutter
 *.ipynb_checkpoints
+
+# vscode cash
+.vscode/
