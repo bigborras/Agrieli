@@ -385,13 +385,14 @@ class PV_Configuration_3D:
                              delimiter = ',|;', index_col=None, engine='python')
         fq=get_sampling_period(vector_i['Datetime'], format='%d-%m-%Y %H:%M:%S')
         # Compute the number of timestep in a day depending on the frequency of tilt data
-        n_ts_1day = 86400/(int(fq[:-1]))
+        SECONDS_PER_DAY = 86400
+        num_time_steps_per_day = SECONDS_PER_DAY/(int(fq[:-1]))
         vctr_years = {}
         
         if self.same_track_all_years == 1:
             vector = np.array(vector_i['Tilt'])
             
-            if len(vector) != n_ts_1day*365:
+            if len(vector) != num_time_steps_per_day*365:
                 PASE_Logger('When choosing option 1 for the parameter '
                             'SameTrackingAllYears of the AV_CENTRAL, the tracking '
                             'control file must have the length of one non leap year',
@@ -399,7 +400,7 @@ class PV_Configuration_3D:
             vector = vector[self.ind_daytime]
         
         else:            
-            if len(vector_i['Tilt']) != n_ts_1day*365*(self.sim_end_year+1-self.sim_start_year):
+            if len(vector_i['Tilt']) != num_time_steps_per_day*365*(self.sim_end_year+1-self.sim_start_year):
                 PASE_Logger('When choosing option 0 for the parameter '
                             'SameTrackingAllYears of the AV_CENTRAL, the tracking '
                             'control file must contain all the years of your simulation '
@@ -408,7 +409,7 @@ class PV_Configuration_3D:
             else:
                 count = 0
                 for yr in range(self.sim_start_year, self.sim_end_year+1, 1):                       
-                    vector = np.array(vector_i['Tilt'])[int(count*n_ts_1day*365):int((count+1)*n_ts_1day*365)]
+                    vector = np.array(vector_i['Tilt'])[int(count*num_time_steps_per_day*365):int((count+1)*num_time_steps_per_day*365)]
                     count+=1
                     vector = vector[self.ind_daytime]
                     vctr_years[str(yr)] = vector
