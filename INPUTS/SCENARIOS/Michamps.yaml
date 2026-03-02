@@ -31,7 +31,7 @@ WeatherDataOption:
    Unit: dimensionless [-]
    Definition: Option 1 means get the meteo data from PvGis and option 2 means get the meteo data from a file in DATABASE
 WeatherFileName:
-   Value: Michamps_2017_WD2
+   Value: LLN_2017_WD2
    Type: string
    Definition: Name of the hourly or more precise (10 min or 15 min) 
       weather data csv file (pay attention to the format it should have) 

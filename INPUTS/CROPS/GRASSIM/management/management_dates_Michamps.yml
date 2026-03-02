@@ -4,7 +4,7 @@ cutType:
     Limit: ['None', 'graze', 'mow']
     Description: Determines how biomass is removed
 cutDecisionType:
-    Value: dates
+    Value: sward_height
     Type: string
     Limit: ['None', 'dates', 'sward_height', 'frequency']
     Description: Specifies when cutting takes place
@@ -29,10 +29,15 @@ cut_dates:
     Type: list
     Description: Cuting dates for all simulation years. List of strings in dd-mm format.
 cut_height:
-    Value: 0.05
+    Value: 0.10
     Type: float
     Limit: [0.01, 2]
     Description: remaining sward height after cut.
+max_sward_height:
+    Value: 0.16
+    Type: float
+    Limit: [0.05,2]
+    Description: decision height leading to cut
 fert_dates:
     Value: [ '04-04', '02-06', '11-07','30-08' ]
     Type: list

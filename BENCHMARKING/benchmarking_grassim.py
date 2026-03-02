@@ -49,11 +49,11 @@ PASE_Logger()
 # Load inputs #
 ###############
 # Import of general parameters
-Loc_1 = YAML_Inputs_provider(file='Example1_loc.yaml', subpath='SCENARIOS').inputs
+Loc_1 = YAML_Inputs_provider(file='Michamps.yaml', subpath='SCENARIOS').inputs
 # Import PV system and PV modules parameters
-AV_1 = YAML_Inputs_provider(file='Example1_AV.yaml', subpath='AV_CENTRAL').inputs
+AV_1 = YAML_Inputs_provider(file='None.yaml', subpath='AV_CENTRAL').inputs
 PV_module_1 = YAML_Inputs_provider(file='PV_module_SigueSOL.yaml', subpath=os.path.join('HARDWARE','PV_MODULES')).inputs
-crop_config = YAML_Inputs_provider(file='grassim_example.yml', subpath=os.path.join('CROPS', 'config')).inputs
+crop_config = YAML_Inputs_provider(file='grassim_Michamps.yml', subpath=os.path.join('CROPS', 'config')).inputs
 
 # InputsEvaluator is there to safeguard computing time and memory usage by checking some parameters values
 input_checker = InputsEvaluator(Loc_1, AV_1)
@@ -68,7 +68,8 @@ variant_dir = om.setup_variant(loc=Loc_1,
                                av=AV_1,
                                pv_module=PV_module_1,
                                structure=dict(),  # pass empty dictionary
-                               crop_config=crop_config)
+                               crop_config=crop_config,
+                               source=__file__)
 
 cache_key = get_cache_key(Loc_1['Latitude'],
                           Loc_1['Longitude'],
@@ -119,7 +120,7 @@ PV_1_3Dconfig = PV_Configuration_3D(PV_params_dict,
 M = Mesh()
 
 # Add of the points of interests on the ground for crop models
-M.add_plane_ground_regular_meshes(Loc_1['Xmin_InterestZone'],
+M.add_oriented_plane_ground_mesh(Loc_1['Xmin_InterestZone'],
                                   Loc_1['Xmax_InterestZone'],
                                   Loc_1['Ymin_InterestZone'],
                                   Loc_1['Ymax_InterestZone'],
@@ -181,7 +182,7 @@ else:
     visualize_map_of_a_variable(crop_config, agro_results,'BM',
                                 PV_1_3Dconfig.PV_central_PD, M, Loc_1['SimulationStartingYear'],
                                 MM_DD='10-10', unit='t/ha')
-    save_mean_to_csv('mean_data_dates.csv', agro_results, ['BM','exported_BM','ST'])
+    save_mean_to_csv('mean_data_dates.csv', agro_results, ['BM','exported_BM','sward_height'])
 
     #choosing variables among variable_to_save.yml
 
@@ -189,7 +190,7 @@ else:
 #Plots time series"
 ###################################################
 
-plot_variables([agro_results], ['ST'], '2020-01-01', '2020-12-31')
+plot_variables([agro_results], ['sward_height'], '2017-01-01', '2017-12-31')
 
 #################################################################################
 """Functions to compute model performance index and save them in a csv file"""

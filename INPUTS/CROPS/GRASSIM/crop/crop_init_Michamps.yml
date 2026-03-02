@@ -1,5 +1,5 @@
 BM_init_type:
-  Value: "InitialBM"
+  Value: "InitialHeight"
   Type: string
   Limit: ["InitialHeight", "InitialBM"]
   Unit: none
