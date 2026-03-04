@@ -28,10 +28,10 @@ from pase.CROPS.run_crop_simulations import (run_crop_simu,
 
 PASE_Logger()
 # Import of general parameters
-Loc_1 = YAML_Inputs_provider(file='Siguesol_loc.yaml', subpath='SCENARIOS').inputs
+Loc_1 = YAML_Inputs_provider(file='Gembloux_loc.yaml', subpath='SCENARIOS').inputs
 # Import PV system and PV modules parameters
-AV_1 = YAML_Inputs_provider(file='AV_siguesol.yaml', subpath='AV_CENTRAL').inputs
-PV_module_1 = YAML_Inputs_provider(file='PV_module_SigueSOL.yaml', subpath=os.path.join('HARDWARE','PV_MODULES')).inputs
+AV_1 = YAML_Inputs_provider(file='AV_fix.yaml', subpath='AV_CENTRAL').inputs
+PV_module_1 = YAML_Inputs_provider(file='PV_module_Gembloux.yaml', subpath=os.path.join('HARDWARE','PV_MODULES')).inputs
 Structure = dict()  # no structure here yet
 crop_config = YAML_Inputs_provider(file='grassim_example.yml', subpath=os.path.join('CROPS', 'config')).inputs
 

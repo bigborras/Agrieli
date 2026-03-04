@@ -7,19 +7,19 @@ TimeZone:
    Type: string
    Definition: Precision on the time zone because otherwise, pvlib import sun positions in UTC0   
 Latitude:
-   Value: 50.565114
+   Value: 50.5474
    Type: float
    Limit: [-90, 90]
    Unit: degrés décimaux [-]
    Definition: Latitude of the location
 Longitude:
-   Value: 4.702089
+   Value: 4.7003
    Type: float
    Limit: [-180, 180]
    Unit: degrés décimaux [-]
    Definition: Longitude of the location
 Altitude:
-   Value: 165
+   Value: 170
    Type: float
    Limit: [0, 3000]
    Unit: meters [m]
@@ -101,25 +101,25 @@ Xmax_InterestZone:
    Unit: meters [m]
    Definition: Maximal x coordinates of the zone of interest for the light and crop modelling
 dX_InterestZone:
-   Value: 0.5
+   Value: 2
    Type: float
    Limit: [-2000, 2000]
    Unit: meters [m]
    Definition: Increment in the x coordinates of the zone of interest for the light and crop modelling
 Ymin_InterestZone:
-   Value: -20
+   Value: -5
    Type: float
    Limit: [-2000, 2000]
    Unit: meters [m]
    Definition: Minimal y coordinates of the zone of interest for the light and crop modelling
 Ymax_InterestZone:
-   Value: 20
+   Value: 5
    Type: float
    Limit: [-2000, 2000]
    Unit: meters [m]
    Definition: Maximal y coordinates of the zone of interest for the light and crop modelling
 dY_InterestZone:
-   Value: 0.5
+   Value: 2
    Type: float
    Limit: [-2000, 2000]
    Unit: meters [m]

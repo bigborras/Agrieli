@@ -749,7 +749,8 @@ class Ray_casting_scene:
             elif (freq_deter == 52560 or freq_deter == 52704):
                 n = 6
                 
-
+            print(year)
+            
             dfWeather = light_data[year].tz_localize(None).reset_index()
             dfWeather['doy'] = dfWeather['index'].dt.dayofyear
             dfWeather['second'] = pd.to_timedelta(dfWeather['index'].dt.time.astype(str)).dt.total_seconds()
@@ -1001,7 +1002,7 @@ class Ray_casting_scene:
             geo = self.geometry
 
         open_pyvista_3D_visualization(self.sourcepoints[:, :],
-                                      self.daily_irr_spat[str(year)][:,
+                                      self.daily_irr_spat[(year)][:,
                                       julian_day],
                                       geo,
                                       "Total irradiation reaching the ground on the julian day " + str(

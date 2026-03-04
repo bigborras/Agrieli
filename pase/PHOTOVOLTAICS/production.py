@@ -8,6 +8,7 @@
 import logging
 import numpy as np
 import pandas as pd
+import calendar
 from scipy.spatial.transform import Rotation as R
 import os
 
@@ -67,7 +68,7 @@ class PV_Production:
 
         for year in light.keys():
             
-            if int(year)%4 == 0:
+            if calendar.isleap(year):
                 sun_vect = SP.sun_vect_leapY
                 app_zenith = SP.sp_leapY['apparent_zenith'].to_numpy()
                 
