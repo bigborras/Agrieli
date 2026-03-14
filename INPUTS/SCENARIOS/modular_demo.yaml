@@ -1,0 +1,113 @@
+# Scénario de démonstration du pipeline modulaire PASE
+# Illustre la rotation de cultures et l'arrivée/départ d'animaux.
+#
+# Simulation : 90 jours (1 Mar – 30 Mai 2026).
+# Rotation   : culture 1 (J0–J45), culture 2 (J45–J90).
+# Pâturage   : troupeau de 10 têtes présent du J30 au J60.
+#
+# Note grilles : meta.grids n'est pas défini ici.
+# Les objets Mesh sont construits par le script appelant (example_modular_demo.py)
+# à partir des outils Mesh existants, puis injectés dans build_shared_state via grids={...}.
+
+simulation:
+  scenario_id: modular_demo_v1
+  time:
+    t0: "2026-03-01T00:00:00Z"
+    dt_s: 900                   # pas de base = quarter_hourly (900 s)
+  duration_s: 7776000           # 90 jours
+  categories:
+    - climate
+    - management
+    - soil
+    - crop
+    - animal
+  initial_state:
+    soil:
+      state:
+        water_mm: 80.0
+        n_available_kg_ha: 25.0
+    crop:
+      state:
+        start: "2026-03-01T00:00:00Z"   # requis par validate_shared_state
+        biomass_kg_m2: 0.0
+        lai: 0.0
+    animal:
+      state:
+        animals: {}                      # requis par validate_shared_state
+
+processes:
+  - climate.forcing
+  - management.events
+  - management.rotation
+  - management.grazing
+  - soil.water_balance
+  - soil.nitrogen
+  - crop.stress
+  - crop.growth
+  - animal.herd
+
+workflow:
+  explicit_order:
+    - climate.forcing
+    - management.events
+    - management.rotation
+    - management.grazing
+    - soil.water_balance
+    - soil.nitrogen
+    - crop.stress
+    - crop.growth
+    - animal.herd
+  required_outputs:
+    - soil.water_mm
+    - soil.n_available_kg_ha
+    - crop.biomass_kg_m2
+    - animal.excretion_kg_ha
+  external_inputs: []
+
+process_parameters:
+
+  climate.forcing:                  # ClimateForcingModel(temperature_c, radiation_w_m2, precip_mm)
+    temperature_c: 20.0             # °C
+    radiation_w_m2: 340.0           # W/m² (valeur constante par step de 15 min)
+    precip_mm: 0.2                  # mm par step de 15 min (≈ 19.2 mm/jour à dt_s=900)
+
+  management.events:                # ManagementEventsModel(irrigation_mm, fertilizer_kg_ha)
+    irrigation_mm: 5.0              # mm/jour
+    fertilizer_kg_ha: 2.0           # kg N/ha/jour
+
+  management.rotation:              # RotationManagementModel(rotation_schedule)
+    rotation_schedule:
+      - start_day: 0                # Culture 1 : blé (J0–J45)
+        rue: 1.5                    # g biomasse / MJ rayonnement
+        specific_lai: 0.02          # m² feuille / g biomasse
+        optimal_water_mm: 80.0      # seuil zéro-stress hydrique (mm)
+        optimal_n_kg_ha: 20.0       # seuil zéro-stress azoté (kg N/ha)
+      - start_day: 45               # Culture 2 : légumineuse (J45–J90)
+        rue: 1.2
+        specific_lai: 0.018
+        optimal_water_mm: 60.0
+        optimal_n_kg_ha: 15.0
+
+  management.grazing:               # GrazingManagementModel(grazing_schedule)
+    grazing_schedule:
+      - start_day: 30               # Entrée au J30
+        stop_day: 60                # Départ au J60
+        n_heads: 10
+
+  soil.water_balance:               # SoilWaterBalanceModel(capacity_mm, et_coeff, drainage_coeff, initial_mm)
+    capacity_mm: 150.0
+    et_coeff: 0.04                  # fraction de l'eau stockée perdue par ET/jour
+    drainage_coeff: 0.05
+    initial_mm: 80.0
+
+  soil.nitrogen:                    # SoilNitrogenModel(uptake_coeff, initial_kg_ha)
+    uptake_coeff: 0.04
+    initial_kg_ha: 25.0
+
+  crop.growth:                     # CropGrowthModel(initial_biomass)
+    initial_biomass: 0.0            # kg/m² — biomasse initiale à chaque nouvelle culture
+
+  animal.herd:                      # AnimalHerdModel(grazing_rate, excretion_coeff, weight_per_head_kg)
+    grazing_rate: 0.001             # fraction de biomasse consommée par tête et par heure
+    excretion_coeff: 0.3            # fraction de la biomasse consommée restituée en excrétion
+    weight_per_head_kg: 500.0       # kg par tête (valeur de référence)
