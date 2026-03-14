@@ -6,6 +6,7 @@ Created on Tue Sep 23 11:20:22 2025
 @author: roxane
 """
 
+import pytest
 import numpy as np
 from pase.DATA_MANAGEMENT.OUTPUT.outputs_manager import OutputsManager
 from pase.DATA_MANAGEMENT.yaml_inputs_provider import YAML_Inputs_provider
@@ -39,10 +40,13 @@ lon = Loc_1['Longitude']
 start_year = Loc_1['SimulationStartingYear']
 end_year = Loc_1['SimulationEndingYear']
 
-raw_weather = om.load_or_fetch_weather(
-    key=cache_key,
-    fetch_fn=lambda: fetch_weather_from_pvgis(lat, lon, start_year, end_year)
-)
+try:
+    raw_weather = om.load_or_fetch_weather(
+        key=cache_key,
+        fetch_fn=lambda: fetch_weather_from_pvgis(lat, lon, start_year, end_year)
+    )
+except Exception as e:
+    pytest.skip(f"PVGIS API not available: {e}", allow_module_level=True)
 WD = Weather_data(Loc_1['Latitude'],
                   Loc_1['Longitude'],
                   Loc_1['SimulationStartingYear'],
