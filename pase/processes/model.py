@@ -54,8 +54,10 @@ class BaseProcessModel(ABC):
         run(inputs: dict) — execute the process logic; return dict of outputs.
     """
 
-    process_id = None
-    frequency  = None
+    process_id  = None
+    frequency   = None
+    description = ""
+    requires    = None
 
     @abstractmethod
     def inputs(self):
@@ -92,5 +94,7 @@ class BaseProcessModel(ABC):
             inputs=self.inputs(),
             outputs=self.outputs(),
             run=self.run,
+            description=self.description,
+            requires=self.requires,
             metadata=metadata or {},
         )

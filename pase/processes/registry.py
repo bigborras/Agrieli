@@ -78,6 +78,15 @@ class ProcessRegistry:
                 errors.append(f"Duplicate process id '{p.id}'")
             seen_ids.add(p.id)
 
+        # --- calibration / scientific-validity constraints ---
+        for p in processes:
+            for target_id in p.requires:
+                if target_id not in seen_ids:
+                    errors.append(
+                        f"Process '{p.id}' requires '{target_id}' "
+                        f"which is not in the workflow"
+                    )
+
         # --- build output index: output key -> process id ---
         output_index = {}
         for p in processes:

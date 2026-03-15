@@ -25,6 +25,9 @@ from pase.processes.registry import ProcessRegistry
 # - test_validate_workflow_source_external_bypasses_dependency: checks source='external' bypasses producer requirement.
 # - test_validate_workflow_external_inputs_set_bypasses_dependency: checks external_inputs bypasses producer requirement.
 # - test_validate_workflow_collects_multiple_errors_before_raising: checks multi-error reporting in one exception.
+# - test_validate_workflow_requires_satisfied: checks no error when required process is present.
+# - test_validate_workflow_requires_missing: checks error when required process is absent.
+# - test_validate_workflow_requires_multiple_missing: checks all missing requirements reported at once.
 
 
 # ---------------------------------------------------------------------------
@@ -246,3 +249,49 @@ def test_validate_workflow_collects_multiple_errors_before_raising() -> None:
         reg.validate_workflow([s], required_outputs=['animal.weight'])
     msg = str(exc.value)
     assert msg.count('  -') >= 3  # at least 3 errors collected
+
+
+# ---------------------------------------------------------------------------
+# validate_workflow — requires constraints
+# ---------------------------------------------------------------------------
+
+def test_validate_workflow_requires_satisfied() -> None:
+    s_et = ProcessSpec('et_penman', 'daily',
+                       inputs=[],
+                       outputs=[_out('crop.et_mm', 'mm')],
+                       run=lambda i: {'crop.et_mm': 0.0},
+                       requires=['lintul_biomass'])
+    s_lintul = _make_spec('crop.growth',
+                          outputs=[_out('crop.biomass', 'kg/m^2')])
+    # rename lintul_biomass to match the requires target
+    s_lintul = ProcessSpec('lintul_biomass', 'daily',
+                           inputs=[],
+                           outputs=[_out('crop.biomass', 'kg/m^2')],
+                           run=lambda i: {'crop.biomass': 0.0})
+    reg = ProcessRegistry()
+    reg.validate_workflow([s_et, s_lintul])  # must not raise
+
+
+def test_validate_workflow_requires_missing() -> None:
+    s_et = ProcessSpec('et_penman', 'daily',
+                       inputs=[],
+                       outputs=[_out('crop.et_mm', 'mm')],
+                       run=lambda i: {'crop.et_mm': 0.0},
+                       requires=['lintul_biomass'])
+    reg = ProcessRegistry()
+    with pytest.raises(ValueError, match="requires 'lintul_biomass'"):
+        reg.validate_workflow([s_et])
+
+
+def test_validate_workflow_requires_multiple_missing() -> None:
+    s = ProcessSpec('crop.reporter', 'daily',
+                    inputs=[],
+                    outputs=[_out('crop.report', '-')],
+                    run=lambda i: {'crop.report': 0.0},
+                    requires=['lintul_biomass', 'et_penman'])
+    reg = ProcessRegistry()
+    with pytest.raises(ValueError) as exc:
+        reg.validate_workflow([s])
+    msg = str(exc.value)
+    assert 'lintul_biomass' in msg
+    assert 'et_penman' in msg

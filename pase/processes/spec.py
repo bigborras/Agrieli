@@ -110,7 +110,8 @@ class ProcessSpec:
     metadata  : free dict for documentation, version, assumptions, etc.
     """
 
-    def __init__(self, process_id, frequency, inputs, outputs, run, metadata=None):
+    def __init__(self, process_id, frequency, inputs, outputs, run,
+                 description="", requires=None, metadata=None):
         errors = []
 
         if not isinstance(process_id, str) or not process_id:
@@ -143,16 +144,27 @@ class ProcessSpec:
         if not callable(run):
             errors.append("'run' must be callable")
 
+        if not isinstance(description, str):
+            errors.append("'description' must be a string")
+
+        if requires is not None:
+            if not isinstance(requires, list):
+                errors.append("'requires' must be a list of process_id strings or None")
+            elif any(not isinstance(r, str) or not r for r in requires):
+                errors.append("'requires' must contain only non-empty strings")
+
         if errors:
             bullet_list = '\n'.join(f'  - {e}' for e in errors)
             raise ValueError(f"Invalid ProcessSpec ({len(errors)} error(s)):\n{bullet_list}")
 
-        self.id = process_id
-        self.frequency = frequency
-        self.inputs = inputs
-        self.outputs = outputs
-        self.run = run
-        self.metadata = metadata or {}
+        self.id          = process_id
+        self.frequency   = frequency
+        self.inputs      = inputs
+        self.outputs     = outputs
+        self.run         = run
+        self.description = description
+        self.requires    = requires or []
+        self.metadata    = metadata or {}
 
     def __repr__(self):
         return f"ProcessSpec(id='{self.id}', frequency='{self.frequency}')"

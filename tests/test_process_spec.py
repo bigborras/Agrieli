@@ -24,6 +24,13 @@ from pase.processes.spec import IOField, ProcessSpec, FREQUENCY_TO_SECONDS, VALI
 # - test_processspec_collects_all_errors_before_raising: checks multi-error aggregation in validation.
 # - test_frequency_to_seconds_covers_all_valid_frequencies: checks mapping completeness for valid frequencies.
 # - test_frequency_rank_order: checks expected fine-to-coarse frequency rank ordering.
+# - test_processspec_description_stored: checks description is stored when provided.
+# - test_processspec_description_default_empty: checks default description is an empty string.
+# - test_processspec_rejects_non_string_description: checks description type validation.
+# - test_processspec_requires_stored: checks requires list is stored.
+# - test_processspec_requires_default_empty: checks default requires is an empty list.
+# - test_processspec_rejects_requires_not_a_list: checks requires type validation.
+# - test_processspec_rejects_requires_with_empty_string: checks requires element validation.
 
 
 # ---------------------------------------------------------------------------
@@ -181,3 +188,42 @@ def test_frequency_rank_order() -> None:
     assert FREQUENCY_RANK['hourly'] < FREQUENCY_RANK['daily']
     assert FREQUENCY_RANK['daily'] < FREQUENCY_RANK['weekly']
     assert FREQUENCY_RANK['weekly'] < FREQUENCY_RANK['monthly']
+
+
+# ---------------------------------------------------------------------------
+# ProcessSpec — description and requires
+# ---------------------------------------------------------------------------
+
+def test_processspec_description_stored() -> None:
+    spec = _make_spec(description="Biomass growth via LINTUL-3")
+    assert spec.description == "Biomass growth via LINTUL-3"
+
+
+def test_processspec_description_default_empty() -> None:
+    spec = _make_spec()
+    assert spec.description == ""
+
+
+def test_processspec_rejects_non_string_description() -> None:
+    with pytest.raises(ValueError, match='description'):
+        _make_spec(description=42)
+
+
+def test_processspec_requires_stored() -> None:
+    spec = _make_spec(requires=['et_penman'])
+    assert spec.requires == ['et_penman']
+
+
+def test_processspec_requires_default_empty() -> None:
+    spec = _make_spec()
+    assert spec.requires == []
+
+
+def test_processspec_rejects_requires_not_a_list() -> None:
+    with pytest.raises(ValueError, match='requires'):
+        _make_spec(requires='et_penman')
+
+
+def test_processspec_rejects_requires_with_empty_string() -> None:
+    with pytest.raises(ValueError, match='requires'):
+        _make_spec(requires=[''])
