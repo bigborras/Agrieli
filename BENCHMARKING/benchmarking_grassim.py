@@ -5,11 +5,19 @@
 #Author : Julien Philippart based on the main.py script of Roxane Bruhwyler (roxane.bruhwyler@uliege.be or roxane.bruhwyler@hotmail.com)
 #This file is part of the PASE software, and is distributed under the MIT license.
 
-'''This script is based on the main.py scripts to run simulations. Differences are :
+"""
+Benchmarking_grassim
+
+This script is based on the main.py scripts to run simulations.
+
+Notes
+-----
+Differences are :
 - comparing simulation results to imported reference data
 - computing performance indicators
 - saving selected states variables (exported_BM, exported_N and exported_OM)
-- saving metadata associated with the simulation (commit used, date, parameters used)'''
+- saving metadata associated with the simulation (commit used, date, parameters used)
+"""
 
 import sys
 import os
@@ -211,19 +219,27 @@ print(simulated_df)
 def evaluate_model_performance(simulated_df, observed_df, variables, output_file=None):
     """
     Compare simulated value of variables of interest with observed/reference values.
+    
     Root mean square error - RMSE [unit of variable]
     Relative root mean square error - rRMSE [%]
     Normalized deviation - nd [-]
     Model efficiency - ef [-]
 
-    Parameters:
-    - simulated_df (pd.DataFrame): DataFrame containing simulated values (dates + variables)
-    - observed_df (pd.DataFrame): DataFrame containing observed values (same dates + variables)
-    - variables (list): List of variables to compare (ex: ['BM', 'exported_N', 'exported_digestibleOM'])
-    - output_file (str, optional): Path to csv file to save results
+    Parameters
+    ----------
+    simulated_df : pd.DataFrame
+        DataFrame containing simulated values (dates + variables)
+    observed_df : pd.DataFrame
+        DataFrame containing observed values (same dates + variables)
+    variables : list
+        List of variables to compare (ex: ['BM', 'exported_N', 'exported_digestibleOM'])
+    output_file : str, optional
+        Path to csv file to save results
 
-    Returns:
-    - pd.DataFrame: Metrics for each variable of interest
+    Returns
+    -------
+    pd.DataFrame
+        Metrics for each variable of interest
     """
 
     #Creating dictionary
