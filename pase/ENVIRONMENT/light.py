@@ -449,23 +449,23 @@ class Ray_casting_scene:
         An instance of the Mesh class containing source points.
     geometry : pyvista.polydata
         The geometry used for interception. Can be a list for sun tracking.
-    discrete_sky 
+    discrete_sky : sky_model.ReinhartSky instance
         The discrete sky model
     diffusers : Diffuser instance, optional
         Optional object to handle transmitted light. Default is None.
     
     Attributes
     ----------
-    sourcepoints
+    sourcepoints : np.ndarray (n_source_points, 3)
         Center of each cell contained in the mesh
     n_sourcepoints : int
         Total number of source points.
         
     Notes
     -----
-    The ray casting requires point sources from which the ray are casted and direction  
-    towards the ray are casted. The point sources are provided by the "Mesh" class.
-    For diffuse light, the directions are compute within the class, whilst for direct light
+    The ray casting requires point sources from which the rays are cast and direction
+    in which the rays are cast. The point sources are provided by the "Mesh" class.
+    For diffuse light, the directions are computed within the class, whilst for direct light
     the directions require the position of the sun which is an input of the class.
     """
     def __init__(self, mesh, geometry, discrete_sky, diffusers=None):
@@ -524,7 +524,7 @@ class Ray_casting_scene:
             Coordinates of the interception points
         id_rays_stopped : list of int 
             List containing the mapping between the source points and the interception points
-        tol : loat
+        tol : float
             Maximal distance below which an interception is discarded
 
         Returns
@@ -539,7 +539,7 @@ class Ray_casting_scene:
 
     def get_mask_from_sky_dir(self, geometry):
         """
-        Create the visualisation matrices for all the different element type in the geometry. 
+        Create the visualization matrices for all the different element types in the geometry.
         
         One matrix is created per type plus one matrix for the diffuse sky (called 'diffuse')
 
@@ -551,7 +551,7 @@ class Ray_casting_scene:
         Returns
         -------
         masks : [dict]
-            dictionary containing the  different visualisation matrices.
+            dictionary containing the  different visualization matrices.
               
         The keys correspond to the different element types in the geometry (i.e. 'Diffuse', 'PV', 'Diffuser', etc.)
         """
@@ -713,7 +713,7 @@ class Ray_casting_scene:
         
         Returns
         -------
-        diffuser_map : (nSolPos, nsourcepoints)
+        diffuser_map : np.ndarray of shape (nSolPos, nSourcePoints)
             The normalized energy reaching the source points from the diffusers.
         """
         pTarget = np.column_stack([self.discrete_sky.x,
@@ -1075,7 +1075,7 @@ class Ray_casting_scene:
         
         Returns
         -------
-        diff_irradiance_map_MJ_m2
+        diff_irradiance_map_MJ_m2: numpy.ndarray of shape (nSourcePoints,)
             Daily diffuse irradiance in MJ/m².
         """
         dhi = df['DHI'].to_numpy()  # (T,)
@@ -1271,11 +1271,6 @@ class Ray_casting_scene:
             year on which to visualize daily irradiation
         julian_day : integer
             julian day on which to visualize daily irradiation
-
-        Returns
-        -------
-        None.
-
         """
 
         if type(self.geometry) == list:
