@@ -26,6 +26,20 @@ from pase.user_support_tools import PASE_Logger
 logger = logging.getLogger(__name__)
 
 class Sun_positions:
+    """
+    This class compute sun positions and radiation at the top of the atmosphere. 
+    
+    Parameters 
+    ----------
+    lat : float
+        Latitude of the location. 
+    long : float
+        Longitude of the location.
+    freq_deter : integer
+        Length of the data weather. 
+    TZ : string
+        Timezone.Precision on the time zone because otherwise, pvlib import sun positions in UTC0.
+    """
     
     def __init__(self, lat, long, freq_deter, TZ):
         
@@ -78,23 +92,49 @@ class Sun_positions:
         
         
     def get_sun_vector(self, beta, gamma):
-        #Vectorial based system = {0,East=X, North=Y, Zenith=Z}
-        #beta : sun elevation (from -90 to 90°), negative angle means it's night
-        #gamma : azimuth from north to east
+        """
+        This method compute the radiation at the top of the atmopshere. 
+        
+        Vectorial based system = {0,East=X, North=Y, Zenith=Z}
+        
+        Parameters
+        ----------
+        beta
+            Sun elevation (from -90 to 90°), negative angle means it's night.
+        gamma 
+            Azimuth from north to east.
+        
+        Return
+        ------
+        solar_vector : np.ndarray of shape (gamma,3)
+            Vector of solar position (X,Y,Z).
+        
+        Notes
+        -----
+        SOURCE : Kevin Anderson and Mark Mikofski, Slope-Aware Backtracking for Single-Axis Trackers, NREL
+        """
         gamma, beta = gamma*np.pi/180, beta*np.pi/180
         solar_vector = np.zeros((len(gamma),3))
         solar_vector[:,0]=np.sin(gamma)*np.cos(beta)
         solar_vector[:,1]=np.cos(gamma)*np.cos(beta)
         solar_vector[:,2]=np.sin(beta)
-        #SOURCE : Kevin Anderson and Mark Mikofski, Slope-Aware Backtracking for Single-Axis Trackers, NREL
         return solar_vector
         
     def get_top_of_atm_radiation(self, index, n):
         """
-
-        :param index: datetime index
-        :param n: seems unused ?
-        :return: irradiance at top of atmosphere on a horizontal surface [W/m²]
+        This method compute the radiation at the top of the atmopshere. 
+        
+        Parameters
+        ----------
+        index : list 
+            datetime index
+        n 
+            seems unused ?
+        
+        Return
+        ------
+        top_of_atm_radiation : np.ndarray of shape (index)
+            Irradiance at top of atmosphere on a horizontal surface [W/m²].
         """
         day_of_year = np.ndarray(index.dayofyear)
         n_days_in_year = day_of_year[len(index)-1]
@@ -456,7 +496,7 @@ class Ray_casting_scene:
     
     Attributes
     ----------
-    sourcepoints : np.ndarray (n_source_points, 3)
+    sourcepoints : np.ndarray of shape (n_source_points, 3)
         Center of each cell contained in the mesh
     n_sourcepoints : int
         Total number of source points.
@@ -706,11 +746,11 @@ class Ray_casting_scene:
         
         Parameters
         ----------
-        pTarget : (nPatch,3)
+        pTarget : np.ndarray of shape (nPatch,3)
             The direction of the sky patches.
-        _cos_elev_patch : (nPatch)
+        _cos_elev_patch : list of shape (nPatch)
             The cosine of the zeith angle of each patch.
-        weight : (nSolPos, nPatch)
+        weight : np.ndarray of shape (nSolPos, nPatch)
             Weight of each patch for the rays transmitted by the diffusers.
         
         Returns
