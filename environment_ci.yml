@@ -17,6 +17,7 @@ dependencies:
   - pyembree
   - pyvista==0.44.1
   - pyyaml
+  - pint
   - seaborn
   - yaml
   - pytest

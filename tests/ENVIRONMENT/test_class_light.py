@@ -6,6 +6,7 @@ Created on Tue Sep 23 11:20:22 2025
 @author: roxane
 """
 
+import pytest
 import numpy as np
 import pytest
 
