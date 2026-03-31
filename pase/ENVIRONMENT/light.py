@@ -26,6 +26,20 @@ from pase.user_support_tools import PASE_Logger
 logger = logging.getLogger(__name__)
 
 class Sun_positions:
+    """
+    This class compute sun positions and radiation at the top of the atmosphere. 
+    
+    Parameters 
+    ----------
+    lat : float
+        Latitude of the location. 
+    long : float
+        Longitude of the location.
+    freq_deter : integer
+        Length of the data weather. 
+    TZ : string
+        Timezone.Precision on the time zone because otherwise, pvlib import sun positions in UTC0.
+    """
     
     def __init__(self, lat, long, freq_deter, TZ):
         
@@ -78,25 +92,51 @@ class Sun_positions:
         
         
     def get_sun_vector(self, beta, gamma):
-        #Vectorial based system = {0,East=X, North=Y, Zenith=Z}
-        #beta : sun elevation (from -90 to 90°), negative angle means it's night
-        #gamma : azimuth from north to east
+        """
+        This method compute the radiation at the top of the atmopshere. 
+        
+        Vectorial based system = {0,East=X, North=Y, Zenith=Z}
+        
+        Parameters
+        ----------
+        beta
+            Sun elevation (from -90 to 90°), negative angle means it's night.
+        gamma 
+            Azimuth from north to east.
+        
+        Return
+        ------
+        solar_vector : np.ndarray of shape (gamma,3)
+            Vector of solar position (X,Y,Z).
+        
+        Notes
+        -----
+        SOURCE : Kevin Anderson and Mark Mikofski, Slope-Aware Backtracking for Single-Axis Trackers, NREL
+        """
         gamma, beta = gamma*np.pi/180, beta*np.pi/180
         solar_vector = np.zeros((len(gamma),3))
         solar_vector[:,0]=np.sin(gamma)*np.cos(beta)
         solar_vector[:,1]=np.cos(gamma)*np.cos(beta)
         solar_vector[:,2]=np.sin(beta)
-        #SOURCE : Kevin Anderson and Mark Mikofski, Slope-Aware Backtracking for Single-Axis Trackers, NREL
         return solar_vector
         
     def get_top_of_atm_radiation(self, index, n):
         """
-
-        :param index: datetime index
-        :param n: seems unused ?
-        :return: irradiance at top of atmosphere on a horizontal surface [W/m²]
+        This method compute the radiation at the top of the atmopshere. 
+        
+        Parameters
+        ----------
+        index : list 
+            datetime index
+        n 
+            seems unused ?
+        
+        Return
+        ------
+        top_of_atm_radiation : np.ndarray of shape (index)
+            Irradiance at top of atmosphere on a horizontal surface [W/m²].
         """
-        day_of_year = np.array(index.dayofyear)
+        day_of_year = np.ndarray(index.dayofyear)
         n_days_in_year = day_of_year[len(index)-1]
         solar_declination = self.get_solar_declination(day_of_year)
         solar_hour_angle = self.get_solar_hour_angle(day_of_year, index)
@@ -440,22 +480,37 @@ class Sun_positions_sampled:
 
 
 class Ray_casting_scene:
-    '''
-    Class Light_shade_scene
+    """
+    This class compute diffuse and direct light using ray casting.
     
-    This class compute the diffuse and direct light using ray casting.
-    The ray casting requires point sources from which the ray are casted and direction  
-    towards the ray are casted. The point sources are provided by the "Mesh" class.
-    For diffuse light, the directions are compute within the class, whilst for direct light
+    Parameters 
+    ----------
+    mesh : Mesh instance
+        An instance of the Mesh class containing source points.
+    geometry : pyvista.polydata
+        The geometry used for interception. Can be a list for sun tracking.
+    discrete_sky : sky_model.ReinhartSky instance
+        The discrete sky model
+    diffusers : Diffuser instance, optional
+        Optional object to handle transmitted light. Default is None.
+    
+    Attributes
+    ----------
+    sourcepoints : np.ndarray of shape (n_source_points, 3)
+        Center of each cell contained in the mesh
+    n_sourcepoints : int
+        Total number of source points.
+        
+    Notes
+    -----
+    The ray casting requires point sources from which the rays are cast and direction
+    in which the rays are cast. The point sources are provided by the "Mesh" class.
+    For diffuse light, the directions are computed within the class, whilst for direct light
     the directions require the position of the sun which is an input of the class.
-    
-    
-    The class is initiate with a mesh containing the source points and a geometry
-    '''
-    #The class light shade scene init with a geometry (pyvista.polydata) and a mesh instance
+    """
     def __init__(self, mesh, geometry, discrete_sky, diffusers=None):
         self.mesh = mesh
-        self.sourcepoints = self.mesh.sourcepoints #center of each cell contained in the mesh
+        self.sourcepoints = self.mesh.sourcepoints
 
         self.geometry = geometry
         self.n_sourcepoints = self.sourcepoints.shape[0]
@@ -497,18 +552,27 @@ class Ray_casting_scene:
 
     def self_intercept(self,SourcePoints,intercept_points,id_rays_stopped, id_cells = None,tol = 0.01):
         """
-        Private method, used to discard auto-intercept of rays. This can happend when a mesh has been
-        done on a geometry (e.g. on a top of a PV). The ray can be intercept nearly at his starting position
+        Private method, used to discard auto-intercept of rays. 
         
-        Parameters:
-            SourcePoints (np.ndarray n x 3): Coordinates of the source points
-            intercept_points (np.ndarray n x 3): Coordinates of the interception points
-            id_rays_stopped  (list of int): List containing the mapping 
-                                            between the source points and the interception points
-            tol (float): maximal distance below which an interception is discarded
+        This can happend when a mesh has been done on a geometry (e.g. on a top of a PV). The ray can be intercept nearly at his starting position
+        
+        Parameters
+        ----------
+        SourcePoints : np.ndarray n x 3 
+            Coordinates of the source points
+        intercept_points : np.ndarray n x 3
+            Coordinates of the interception points
+        id_rays_stopped : list of int 
+            List containing the mapping between the source points and the interception points
+        tol : float
+            Maximal distance below which an interception is discarded
 
-        Returns:
-           cleaned id_rays_stopped list where the auto-interception have been removed
+        Returns
+        -------
+        id_rays_filt : np.ndarray (m,)
+            Cleaned id_rays_stopped array where the auto-interceptions have been removed.
+        id_cells_filt : np.ndarray (m,)
+            Filtered id_cells corresponding to the valid interceptions.
         """
         if id_cells is None:id_cells=np.zeros(id_rays_stopped.shape)
         delta = np.linalg.norm(intercept_points - SourcePoints[id_rays_stopped,:], axis=1)
@@ -517,14 +581,21 @@ class Ray_casting_scene:
 
     def get_mask_from_sky_dir(self, geometry):
         """
-        Create the visualisation matrices for all the different element type in the geometry. One matrix is created per
-         type plus one matrix for the diffuse sky (called 'diffuse')
+        Create the visualization matrices for all the different element types in the geometry.
+        
+        One matrix is created per type plus one matrix for the diffuse sky (called 'diffuse')
 
-        Parameters:
-             geometry: geometry set at the initialization of the instance
-        Returns:
-              masks[dict]: dictionary containing the  different visualisation matrices.
-              The keys correspond to the different element types in the geometry (i.e. 'Diffuse', 'PV', 'Diffuser', etc.)
+        Parameters
+        ----------
+        geometry
+            geometry set at the initialization of the instance
+        
+        Returns
+        -------
+        masks : [dict]
+            dictionary containing the  different visualization matrices.
+              
+        The keys correspond to the different element types in the geometry (i.e. 'Diffuse', 'PV', 'Diffuser', etc.)
         """
         masks = {}
         try:
@@ -600,13 +671,17 @@ class Ray_casting_scene:
 
     def get_diffuse_mask(self, geometry):
         """
-        Public method, compute the diffuse light at the point sources defined
-        in the input mesh (see this class' constructor) under a
-        discrete_sky sky model.
-
-        :param geometry: geometry set at the initialization of the instance
-        :return: diffuse_mask: diffuse map binary mask for each source point and discrete_sky element. Shape: (n_sky_patches, n_source_points)
-
+        Public method, compute the diffuse light at the point sources defined in the input mesh (see this class' constructor) under a discrete_sky sky model.
+        
+        Parameters
+        ----------
+        geometry
+            Set at the initalization of the instance.
+            
+        Returns
+        -------
+        diffuse_mask : np.ndarray of shape (n_sky_patches, n_sources_points)
+            diffuse map binary mask for each source point and discrete_sky element.
         """
 
         # Handle empty geometry: return full diffuse light
@@ -668,11 +743,20 @@ class Ray_casting_scene:
     def compute_diffuser_map(self, sun_P):
         """
         Compute the map (i.e., the normalized energy reaching the source points)  of the diffusers.
-        pTarget (nPatch, 3): the direction of the sky patches
-        _cos_elev_patch (nPatch): the cosine of the zenith angle of each patch
-        weight (nSolPos, nPatch): weight of each patch for the rays transmitted by the diffusers
-        Output:
-            diffuser_map (nSolPos, nsourcepoints): the normalized energy reaching the source points from the diffusers
+        
+        Parameters
+        ----------
+        pTarget : np.ndarray of shape (nPatch,3)
+            The direction of the sky patches.
+        _cos_elev_patch : list of shape (nPatch)
+            The cosine of the zeith angle of each patch.
+        weight : np.ndarray of shape (nSolPos, nPatch)
+            Weight of each patch for the rays transmitted by the diffusers.
+        
+        Returns
+        -------
+        diffuser_map : np.ndarray of shape (nSolPos, nSourcePoints)
+            The normalized energy reaching the source points from the diffusers.
         """
         pTarget = np.column_stack([self.discrete_sky.x,
                                    self.discrete_sky.y,
@@ -685,12 +769,15 @@ class Ray_casting_scene:
         """
         Public method, filter the computed Direct_Map based on flags
         
-        Parameters:
-            Flags (list of str): flag used to filter the direct_map
+        Parameters
+        ----------
+        Flags : list of str
+            Flag used to filter the direct_map.
     
-        Returns:
-           direct_t_map (np.array t x n):  Providing a matrix of boolean (0/1) for each source points (n) and each
-                                           sun positions (t). If the point does not directly see the sun a value of 0 is given.
+        Returns
+        -------
+        direct_t_map : np.ndarray of shape (n_sun_pos, n_source_points)
+            Providing a matrix of boolean (0/1) for each source points (n) and each sun positions (t). If the point does not directly see the sun a value of 0 is given.
         """
 
         Index = self.mesh.get_source_points_index(Flags)
@@ -700,13 +787,15 @@ class Ray_casting_scene:
         """
         Public method, filter the computed Diffuse_Map based on flags
         
-        
-        Parameters:
-            Flags (list of str): flag used to filter the diffuse_map
+        Parameters
+        ----------
+        Flags : list of str
+            Flag used to filter the diffuse_map
 
-        Returns:
-           Diffu (np.array 1 x n):  Providing a vector with the fraction ([0-1]) of diffuse light 
-                                   for each of the "n" source points defined in the mesh
+        Returns
+        -------
+        Diffu : np.ndarray of shape (1,n)
+               Providing a vector with the fraction ([0-1]) of diffuse light for each of the "n" source points defined in the mesh.
         """
         
         Index = self.mesh.get_source_points_index(Flags)
@@ -716,13 +805,15 @@ class Ray_casting_scene:
         """
         Public method, filter the computed Diffuse_Map based on flags
         
-        
-        Parameters:
-            Flags (list of str): flag used to filter the diffuse_map
+        Parameters
+        ----------
+        Flags : list of str
+            Flag used to filter the diffuse_map
 
-        Returns:
-            Diffu (np.array 1 x n):  Providing a vector with the fraction ([0-1]) of diffuse light 
-                                    for each of the "n" source points defined in the mesh
+        Returns
+        -------
+        Diffu : np.ndarray of shape (1,n)
+               Providing a vector with the fraction ([0-1]) of diffuse light for each of the "n" source points defined in the mesh.
         """
         
         Index = self.mesh.get_source_points_index(Flags)
@@ -730,17 +821,21 @@ class Ray_casting_scene:
     
     def get_direct_mask(self, sun_P, geometry):
         """
-        Public method, compute the direct light at the point sources defined in the input mesh for
-         the positions provide in the sun_P input.
-         The method uses the mesh and the geometry set at the initialization of the instance
+        Public method, compute the direct light at the point sources defined in the input mesh for the positions provide in the sun_P input.
         
+        The method uses the mesh and the geometry set at the initialization of the instance
         
-        Parameters:
-            sun_P (int): sun positions  # TODO the type (int) seems wrong here
+        Parameters
+        ----------
+        sun_P : np.ndarray of shape (n_sun_pos,)
+            Sun positions  # TODO the type (int) seems wrong here.
+        geometry
+            geometry set at the initialization of the instance
 
-        Returns:
-           direct_ID_t_map (np.array n x t):  Providing a matrix of boolean (0/1) for each source points (n) and each
-                                           sun positions (t). If the point does not directly see the sun a value of 0 is given.
+        Returns
+        -------
+        direct_ID_t_map : np.ndarray of shape (n,t)
+            Providing a matrix of boolean (0/1) for each source points (n) and each sun positions (t). If the point does not directly see the sun a value of 0 is given.
         """
 
         # Handle empty geometry: return full direct light
@@ -805,17 +900,21 @@ class Ray_casting_scene:
                                   year=None, julian_day=None):
         """
         Public method, compute the daily diffuse direct and total irradiation for each location of the input mesh.
-        The results are written as an attribute of the class instance
         
-        Parameters:
-            SP_sampled (df): dataframe with sun positions
-            light_data (df): dataframe with meterological data
-            visualization (bool): boolean True/False to activate/desactivate the automatic visualization of results
-            year (int): year on which visualizing the results of daily irradiation
-            julian_day (int): julian day on which visualizing the daily irradiation map
-
-        Returns:
-           None
+        The results are written as attributes of the class instance
+        
+        Parameters
+        ----------
+        SP_sampled : df
+            Dataframe with sun positions.
+        light_data : df
+            Dataframe with meterological data.
+        visualization : bool
+            Boolean True/False to activate/desactivate the automatic visualization of results.
+        year : int
+            Year on which visualizing the results of daily irradiation.
+        julian_day : int
+            Julian day on which visualizing the daily irradiation map.
         """
         
         self.daily_irr_spat = {}
@@ -927,9 +1026,7 @@ class Ray_casting_scene:
 
     def get_diffuse_weights_map(self):
         """
-        Build a diffuse weighting map by :
-        - sky patch area
-        - cos(z)
+        Build a diffuse weighting map.
         """
         diffuse_weights_map = self.discrete_sky['cos(z)'].values * self.discrete_sky['Normalized surf area'].values
         self.normalized_diffuse_weights_map = diffuse_weights_map/diffuse_weights_map.sum()
@@ -996,12 +1093,20 @@ class Ray_casting_scene:
     def compute_daily_diff_irradiation(self, df, n_freq, indices=None):
         """
         Compute the daily irradiation received by each source points from the diffusers.
-        Input:
-            df (pandas DataFrame of size T): Weather data with at least 'GHI' and 'SolPosInd' columns.
-            n_freq (int) : number of samples per hours
-            indices (Mask of bool values) indices of the rows where CIE sky is a number
-        Output:
-            diff_irradiance_map_MJ_m2: daily diffuse irradiance in MJ/m²
+        
+        Parameters
+        ----------
+        df : pandas DataFrame of size T
+            Weather data with at least 'GHI' and 'SolPosInd' columns.
+        n_freq : int
+            Number of samples per hours.
+        indices : Mask of bool values
+            Indices of the rows where CIE sky is a number.
+        
+        Returns
+        -------
+        diff_irradiance_map_MJ_m2: numpy.ndarray of shape (nSourcePoints,)
+            Daily diffuse irradiance in MJ/m².
         """
         dhi = df['DHI'].to_numpy()  # (T,)
         az = df['azimuth'].to_numpy()  # (T,)
@@ -1035,11 +1140,18 @@ class Ray_casting_scene:
     def  compute_daily_diffuser_irradiation(self, df, n_freq):
         """
         Compute the daily irradiation received by each source points from the diffusers.
-        Input:
-            df (pandas DataFrame of size T): Weather data with at least 'GHI' and 'SolPosInd' columns.
-            n_freq (int) : number of samples per hours
-        Output:
-            diffuser_irradiance_map_MJ_m2: daily irradiance from the diffusers in MJ/m²
+        
+        Parameters
+        ----------
+        df : pandas DataFrame of size T
+            Weather data with at least 'GHI' and 'SolPosInd' columns.
+        n_freq : int
+            Number of samples per hours.
+        
+        Returns
+        -------
+        diffuser_irradiance_map_MJ_m2 : numpy.ndarray of shape (nSourcePoints,)
+            Daily irradiance from the diffusers in MJ/m².
         """
         ghi = df['GHI'].to_numpy()  # (T,)
         ghi = ghi[:, np.newaxis]
@@ -1059,11 +1171,6 @@ class Ray_casting_scene:
         ----------
         Sun_P_map_to_visualize : integer
             id of the sun position in the sun positions sampled vector
-
-        Returns
-        -------
-        None.
-
         """
 
         if type(self.geometry) == list:
@@ -1086,11 +1193,6 @@ class Ray_casting_scene:
         ----------
         Sun_P_map_to_visualize : integer
             id of the sun position in the sun positions sampled vector
-
-        Returns
-        -------
-        None.
-
         """
 
         if type(self.geometry) == list:
@@ -1102,14 +1204,14 @@ class Ray_casting_scene:
             diffuse_shaded_weights_map = self.diffuse_shaded_weights_map
 
         try:
-            map_to_display = np.array(diffuse_shaded_weights_map.sum(axis=1))
+            map_to_display = np.ndarray(diffuse_shaded_weights_map.sum(axis=1))
         except np.exceptions.AxisError as e:
             print(f'{e} ; \n Other shape ...')
-            map_to_display = np.array(diffuse_shaded_weights_map)
+            map_to_display = np.ndarray(diffuse_shaded_weights_map)
 
 
         open_pyvista_3D_visualization(self.sourcepoints[:, :],
-                                      np.array(map_to_display, dtype=np.float32),
+                                      np.ndarray(map_to_display, dtype=np.float32),
                                       geo,
                                       "Unweighted shaded diffuse map [-]")
 
@@ -1126,11 +1228,6 @@ class Ray_casting_scene:
 
         Sun_P : array Nx3
             sun positions sampled vector
-
-        Returns
-        -------
-        None.
-
         """
         labels = dict(zlabel='Z (ZENITH)', xlabel='X (EAST)', ylabel='Y (NORTH)')
 
@@ -1138,7 +1235,7 @@ class Ray_casting_scene:
 
         plotter.add_mesh(self.geometry.polydata_by_property(property_dict={'Type':['PV']}), color='black')
         plotter.add_mesh(self.geometry.polydata_by_property(property_dict={'Type':['Diffuser']}), color='skyblue')
-        ground = np.array([[-200, 200, 0],
+        ground = np.ndarray([[-200, 200, 0],
                            [200, 200, 0],
                            [-200, -200, 0],
                            [200, -200, 0]])
@@ -1153,18 +1250,18 @@ class Ray_casting_scene:
         plotter.add_axes(**labels)
 
         plotter.add_mesh(self.sourcepoints[:, :],
-                         scalars=np.array(self.diffuser_map[Sun_P_map_to_visualize,:], dtype=np.float32),
+                         scalars=np.ndarray(self.diffuser_map[Sun_P_map_to_visualize,:], dtype=np.float32),
                          point_size=10,
                          lighting=False,
                          show_edges=False,
                          scalar_bar_args={"title": 'Diffuser map'},
-                         clim=[np.array(self.diffuser_map[Sun_P_map_to_visualize,:], dtype=np.float32).min(),
-                               np.array(self.diffuser_map[Sun_P_map_to_visualize,:], dtype=np.float32).max()])
+                         clim=[np.ndarray(self.diffuser_map[Sun_P_map_to_visualize,:], dtype=np.float32).min(),
+                               np.ndarray(self.diffuser_map[Sun_P_map_to_visualize,:], dtype=np.float32).max()])
         D = self.geometry.polydata_by_property(property_dict={'Type':['Diffuser']}).center_of_mass()
-        plotter.add_lines(np.array([D, D+sun_P[Sun_P_map_to_visualize]]), color='yellow', width=1)
-        plotter.add_lines(np.array([D, D + self.diffusers.normal]), color='black',width=1)
-        plotter.add_lines(np.array([D, D + self.diffusers.len_vector]), color = 'black', width = 1)
-        dr = 3*np.array([self.diffusers.x_sr[Sun_P_map_to_visualize, :],
+        plotter.add_lines(np.ndarray([D, D+sun_P[Sun_P_map_to_visualize]]), color='yellow', width=1)
+        plotter.add_lines(np.ndarray([D, D + self.diffusers.normal]), color='black',width=1)
+        plotter.add_lines(np.ndarray([D, D + self.diffusers.len_vector]), color = 'black', width = 1)
+        dr = 3*np.ndarray([self.diffusers.x_sr[Sun_P_map_to_visualize, :],
                        self.diffusers.y_sr[Sun_P_map_to_visualize, :],
                        self.diffusers.z_sr[Sun_P_map_to_visualize, :],
                        ])
@@ -1189,11 +1286,6 @@ class Ray_casting_scene:
             year on which to visualize daily irradiation
         julian_day : integer
             julian day on which to visualize daily irradiation
-
-        Returns
-        -------
-        None.
-
         """
 
         if type(self.geometry) == list:
