@@ -93,7 +93,7 @@ class Sun_positions:
         
     def get_sun_vector(self, beta, gamma):
         """
-        This method compute the radiation at the top of the atmopshere. 
+        This method computes the geometry of the solar beam. 
         
         Vectorial based system = {0,East=X, North=Y, Zenith=Z}
         
@@ -135,8 +135,23 @@ class Sun_positions:
         ------
         top_of_atm_radiation : np.ndarray of shape (index)
             Irradiance at top of atmosphere on a horizontal surface [W/m²].
+            
+        Notes
+        -----
+        The following equation is used to calculate radiation at the top of the atmosphere :
+        \begin{equation}
+        I_0 = I_{sc} \cdot \left[ 1 + 0.033 \cdot \cos \left( \frac{360^\circ \cdot n}{N_{days}} \right) \right] \cdot \left( \sin(\phi) \sin(\delta) + \cos(\phi) \cos(\delta) \cos(\omega) \right)
+        \end{equation}
+        Où
+        $I_0$ est l'irradiance extraterrestre sur surface horizontale ($W/m^2$)
+        $I_{sc}$ est la constante solaire ($\approx 1367$ $W/m^2$)
+        $n$ est le jour de l'année (de 1 à 365 ou 366)
+        $N_{days}$ est le nombre de jours dans l'année
+        $\phi$ est la latitude locale (en radians)
+        $\delta$ est la déclinaison solaire (en radians)
+        $\omega$ est l'angle horaire (en radians)
         """
-        day_of_year = np.ndarray(index.dayofyear)
+        day_of_year = np.array(index.dayofyear)
         n_days_in_year = day_of_year[len(index)-1]
         solar_declination = self.get_solar_declination(day_of_year)
         solar_hour_angle = self.get_solar_hour_angle(day_of_year, index)
@@ -166,6 +181,18 @@ class Sun_positions:
     
     
 class Light:
+    """
+    Parameters
+    ----------
+    WD : Dataframe
+        Weather data
+    SP : Dataframe 
+        sun position data
+    sky_type_source : string
+        Determine how to compute sky diffuse radiance distribution. 
+        "From weather data" uses a simplified implementation of Igawa (2014),to derive the sky type from weather data.
+        "Uniform" (default value) assumes uniform radiance distribution (faster but less accurate).
+    """
     def __init__(self, WD, SP, sky_type_source='uniform', ghi_multiplier=1):
         
         self.data = {}
@@ -238,9 +265,14 @@ class Light:
         return kt
     
     def get_diffuse_horizontal_radiation(self, kt, GHI):
-        # Erbs et al. correlation (1982), 
-        #source : John A. Duffie, William A. Beckman(auth.)- Solar Engineering of Thermal Processes, 
-        #Fourth Edition (2013), page 76, equation 2.10.1
+        """
+        Notes 
+        -----
+        SOURCES : 
+            Erbs et al. correlation (1982), 
+            John A. Duffie, William A. Beckman(auth.)- Solar Engineering of Thermal Processes, 
+            Fourth Edition (2013), page 76, equation 2.10.1
+        """
         DHI = np.zeros(len(GHI))
         
         ind = np.where(kt<=0.8)
@@ -265,9 +297,13 @@ class Light:
         return BHI
     
     def get_anisotropy_index(self, rad_top_atm, BHI):
-        #source : John A. Duffie, William A. Beckman(auth.)- Solar Engineering of Thermal Processes, 
-        #Fourth Edition (2013), page 92, equation 2.16.3
-
+        """
+        Notes
+        -----
+        SOURCES : 
+            John A. Duffie, William A. Beckman(auth.)- Solar Engineering of Thermal Processes, 
+            Fourth Edition (2013), page 92, equation 2.16.3
+        """
         Ai = np.zeros(len(rad_top_atm))
         ind = np.where(rad_top_atm!=0)
         Ai[ind] = BHI[ind]/rad_top_atm[ind]
@@ -282,9 +318,13 @@ class Light:
         return f
 
     def get_clear_sky_index(self, ENI, GHI, apparent_sun_zenith):
-
-        # Get relative airmass from pvlib method
-        # (takes apparent zenith angle in [deg] for Kasten and Young 1989 model)
+        """ 
+        This method get relative airmass from pvlib method.
+        
+        Notes 
+        -----
+        It takes apparent zenith angle in [deg] for Kasten and Young 1989 model
+        """
         m = get_relative_airmass(apparent_sun_zenith, model='kastenyoung1989')
 
         GHI_non_zero = GHI != 0
@@ -339,7 +379,27 @@ class Light:
 
 
 class Sun_positions_sampled:
-    
+    """
+    Parameters 
+    ----------
+    lat : float
+        Latitude of the location. 
+    long : float
+        Longitude of the location.
+    precision_lvl : integer
+        For each day (precision = 3), one day per week (precision = 2) or one day per month (precision = 1).
+    loc_name : string
+        Name of the location.
+    freq_deter : integer
+        Length of the data weather. 
+    TZ : string
+        Timezone.Precision on the time zone because otherwise, pvlib import sun positions in UTC0.
+        
+    Attributes
+    ----------
+    SP : dataframe
+        Contain the sun positions at the requested sampling.
+    """
     def __init__(self, lat, long, precision_lvl, loc_name, freq_deter, TZ):
         
         self.lat = lat
@@ -352,12 +412,7 @@ class Sun_positions_sampled:
    
     def get_solar_positions_sampled(self, lat, long, precision_lvl, freq_deter, TZ):
         """
-        Private method, used to compute the sun positions at an hourly or 1/4 hourly frequence
-        for each day (precision = 3), one day per week (precision = 2) or one day per month (precision = 1)
-
-        Returns:
-           None
-       Attribute SP is a dataframe containing the sun positions at the requested sampling
+        Private method, used to compute the sun positions at an hourly or 1/4 hourly frequence.
         """
         if (freq_deter == 8760 or freq_deter == 8784):
             frq = '1H'
@@ -387,27 +442,43 @@ class Sun_positions_sampled:
             SP = solar_position
         #Positions when the sun elevation is below the horizon are discarded to save computation ressources    
         self.SP = SP.loc[SP['elevation']>=0]
-        
-                
-   
-            
-               
          
     def get_sun_vector(self, beta, gamma):
-        #Vectorial based system = {0,East=X, North=Y, Zenith=Z}
-        #beta : sun elevation (from -90 to 90°), negative angle means it's night
-        #gamma : azimuth from north to east
+        """
+        This method computes the geometry of the solar beam. 
+        
+        Vectorial based system = {0,East=X, North=Y, Zenith=Z}
+        
+        Parameters
+        ----------
+        beta
+            Sun elevation (from -90 to 90°), negative angle means it's night.
+        gamma 
+            Azimuth from north to east.
+        
+        Return
+        ------
+        solar_vector : np.ndarray of shape (gamma,3)
+            Vector of solar position (X,Y,Z).
+        
+        Notes
+        -----
+        SOURCE : Kevin Anderson and Mark Mikofski, Slope-Aware Backtracking for Single-Axis Trackers, NREL
+        """
         gamma, beta = gamma*np.pi/180, beta*np.pi/180
         self.solar_vector = np.zeros((len(gamma),3))
         self.solar_vector[:,0]=np.sin(gamma)*np.cos(beta)
         self.solar_vector[:,1]=np.cos(gamma)*np.cos(beta)
         self.solar_vector[:,2]=np.sin(beta)
-        #SOURCE : Kevin Anderson and Mark Mikofski, Slope-Aware Backtracking for Single-Axis Trackers, NREL
-        
+     
     def get_sun_path_diagram(self):
+        """ 
+        This method generates a polar solar diagram.
         
-        #SOURCE : https://pvlib-python.readthedocs.io/en/stable/gallery/solar-position/plot_sunpath_diagrams.html#sphx-glr-gallery-solar-position-plot-sunpath-diagrams-py
-       
+        Notes
+        -----
+        SOURCE : https://pvlib-python.readthedocs.io/en/stable/gallery/solar-position/plot_sunpath_diagrams.html#sphx-glr-gallery-solar-position-plot-sunpath-diagrams-py
+        """
         fig = plt.figure()        
         ax = plt.subplot(1, 1, 1, projection='polar')
         points = ax.scatter(np.radians(self.SP.azimuth), self.SP.apparent_zenith,
@@ -445,7 +516,6 @@ class Sun_positions_sampled:
         fig.savefig(os.path.join('OUTPUTS', 'GRAPHS', 'SunPathDiagram_'+self.loc_name+'.svg'))
 
     def get_PVSyst_Plot(self):
-        
         fig, ax = plt.subplots()
         points = ax.scatter(self.SP.azimuth, self.SP.apparent_elevation, s=2,
                     c=self.SP.doy.round(0), label=None)
