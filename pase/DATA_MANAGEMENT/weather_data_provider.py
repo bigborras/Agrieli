@@ -67,7 +67,7 @@ class Weather_data:
 
         if WD_option == 2:  # Read weather data file
             self.get_n_years_WD_from_csvfile(file)
-            self.get_n_years_daily_WD(len(self.nyears_data[str(sim_starting_year)]))
+            #self.get_n_years_daily_WD(len(self.nyears_data[str(sim_starting_year)]))
 
         else:  # Data from PVGIS ; digest raw_weather that is passed as a dict to the constructor
             # Convert dict back into pandas DataFrame
@@ -112,16 +112,15 @@ class Weather_data:
     def get_n_years_WD_from_csvfile(self, file):
         
         WD = pd.read_csv(os.path.join('INPUTS', 'WEATHER_FILES', file + '.csv'),
-                         delimiter=',|;', engine='python')
+                         delimiter=',|;', engine='python', decimal='.', index_col=None)
+        WD = WD.astype(float)
 
         # Get the sampling period as str to use below in pd.date_range
-        sampling_period = get_sampling_period(WD['date'])
+        #sampling_period = get_sampling_period(WD['date'])
 
-        new_index = pd.date_range("01-01-" + str(self.sim_starting_year)
-                                  + " 00:00:00",
-                                  "31-12-" + str(self.sim_ending_year)
-                                  + " 23:59:59",
-                                  freq=sampling_period)
+        new_index = pd.date_range(datetime(self.sim_starting_year, 8, 10, 0, 0, 0),
+                                  datetime(self.sim_ending_year, 8, 31, 23, 59, 59),
+                                  freq='15min')
 
         WD = WD.set_index(new_index)
 
@@ -142,6 +141,8 @@ class Weather_data:
             n = 4
         elif freq_deter == 52560 or freq_deter == 52704:
             n = 6
+        else:
+            n = 4
 
         for year in self.nyears_data.keys():
             

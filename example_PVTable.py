@@ -139,6 +139,14 @@ L.visualize_diffuse_light_map(10)
 L.visualize_daily_irrad_map(Loc_1['SimulationStartingYear'], 15)
 
 
+relative_irrad_annual = {}
+
+for year in L.daily_irr_spat.keys():
+    mean_annual_AV = L.daily_irr_spat[year].mean(axis=0)
+    irrad_ref = WD.nyears_daily_data[year]["Daily_rad"]
+    relative_irrad_annual[year] = (mean_annual_AV/irrad_ref)*100
+
+
 ##############
 # Processing #
 ##############
