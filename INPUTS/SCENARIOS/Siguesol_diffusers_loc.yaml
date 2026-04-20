@@ -51,7 +51,7 @@ SimulationEndingYear:
    Unit: dimensionless [-]
    Definition: Ending year of the simulation (included in the simulation)
 PrecisionLevelOnSunPosition:
-   Value: 1
+   Value: 3
    Type: integer
    Limit: [1, 3]
    Unit: dimensionless [-]
@@ -80,43 +80,43 @@ DiffuseSkyType:
                to derive the sky type from weather data.
                "Uniform" assumes uniform radiance distribution (faster but less accurate).
 Xmin_InterestZone:
-   Value: -2
+   Value: -7.366
    Type: float
    Limit: [-2000, 2000]
    Unit: meters [m]
    Definition: Minimal x coordinates of the zone of interest for the light and crop modelling
 Xmax_InterestZone:
-   Value: 2
+   Value: -7.266
    Type: float
    Limit: [-2000, 2000]
    Unit: meters [m]
    Definition: Maximal x coordinates of the zone of interest for the light and crop modelling
 dX_InterestZone:
-   Value: 1
+   Value: 0.05
    Type: float
    Limit: [-2000, 2000]
    Unit: meters [m]
    Definition: Increment in the x coordinates of the zone of interest for the light and crop modelling
 Ymin_InterestZone:
-   Value: -2
+   Value: 3.362
    Type: float
    Limit: [-2000, 2000]
    Unit: meters [m]
    Definition: Minimal y coordinates of the zone of interest for the light and crop modelling
 Ymax_InterestZone:
-   Value: 2
+   Value: 3.462
    Type: float
    Limit: [-2000, 2000]
    Unit: meters [m]
    Definition: Maximal y coordinates of the zone of interest for the light and crop modelling
 dY_InterestZone:
-   Value: 1
+   Value: 0.05
    Type: float
    Limit: [-2000, 2000]
    Unit: meters [m]
    Definition: Increment in the y coordinates of the zone of interest for the light and crop modelling
 InterestZoneOrientationMode:
-  Value: default
+  Value: auto
   Type: string
   Possibilities: [default, auto, custom]
   Definition: Orientation mode for the interest zone.
@@ -124,7 +124,7 @@ InterestZoneOrientationMode:
     - auto aligned with PV azimuth
     - custom use InterestZoneCustomAngle
 InterestZoneCustomAngle:
-  Value: 60
+  Value: 115
   Type: float
   Limit: [0, 360]
   Unit: degrees [°]

@@ -10,6 +10,7 @@ import numpy as np
 import os
 
 from pase.DATA_MANAGEMENT.visualization_in_3D import open_pyvista_3D_visualization
+from pase.DATA_MANAGEMENT.graphs2 import graph_1Y_axis
 from pase.user_support_tools import PASE_Logger
 from pase.DATA_MANAGEMENT.yaml_inputs_provider import YAML_Inputs_provider, Inputs_aggregator
 from pase.DATA_MANAGEMENT.input_checker import InputsEvaluator
@@ -23,6 +24,14 @@ from pase.ENVIRONMENT.mesh import Mesh
 from pase.ENVIRONMENT.sky_model import ReinhartSky
 from pase.PHOTOVOLTAICS.diffuser import LenticularDiffuser
 from pase.DATA_MANAGEMENT.OUTPUT.outputs_manager import OutputsManager
+
+def rmse(predictions, targets):    
+    return np.sqrt((((predictions - targets)) ** 2).mean())
+
+def rrmse(predictions, targets):    
+    return (np.sqrt(((predictions - targets) ** 2).mean())/np.sum(targets))*100
+
+
 
 
 PASE_Logger()
@@ -107,6 +116,15 @@ M.add_oriented_plane_ground_mesh(Loc_1['Xmin_InterestZone'],
                                   Loc_1['dY_InterestZone'],
                                   flag="crop")
 
+M.add_oriented_plane_ground_mesh(Loc_1['Xmin_InterestZone'],
+                                  Loc_1['Xmax_InterestZone'],
+                                  Loc_1['Ymin_InterestZone'],
+                                  Loc_1['Ymax_InterestZone'],
+                                  Loc_1['dX_InterestZone'],
+                                  Loc_1['dY_InterestZone'],
+                                  flag="crop",
+                                  zcoord=0.81)
+
 discrete_sky = ReinhartSky(MF=Loc_1['MF']).reinhart_patches
 
 # Computation of sun and light data
@@ -133,3 +151,149 @@ L.get_daily_irradiation_map(Sun_positions_samp.SP,
 L.visualize_daily_irrad_map(2023, 2)
 L.visualize_diffuser_light_map(50, Sun_positions_samp.solar_vector)
 
+RMSE = {}
+RMSE['PASE'] = {}
+
+RRMSE = {}
+RRMSE['PASE'] = {}
+
+Daily_irradiation_PASE = {}
+Daily_irradiation_PASE['AV_Exp'] = []
+Daily_irradiation_PASE['PASE'] = []
+
+L.tot_irradiance = np.transpose(L.tot_irradiance)
+
+for j_day in np.arange(222, 240, 1):
+    ind = np.where(L.time_index==j_day)
+    
+    ind_jour = Sun_positions_samp.SP.loc[Sun_positions_samp.SP.index.dayofyear==j_day].index
+    
+    indf = ind_jour.tz_localize(None).strftime('%H:%M:%S')
+    
+    PASE_0cm = L.tot_irradiance[0:11, :].mean(axis=0)[ind[1]]
+    PASE_81cm = L.tot_irradiance[12:23, :].mean(axis=0)[ind[1]]
+    Exp_AV_diff = WD.nyears_data['2023'].loc['2023-08-'+str(j_day-212)+' '+indf[0]:'2023-08-'+str(j_day-212)+' '+indf[len(indf)-1]]['Pyrano3Wm2_diff']
+    GHI = Light_instance.data['2023'].loc['2023-08-'+str(j_day-212)+' '+indf[0]:'2023-08-'+str(j_day-212)+' '+indf[len(indf)-1]]['GHI']
+    Exp_AV = WD.nyears_data['2023'].loc['2023-08-'+str(j_day-212)+' '+indf[0]:'2023-08-'+str(j_day-212)+' '+indf[len(indf)-1]]['Pyrano1Wm2_AV']
+
+
+    graph_1Y_axis(data_x=GHI.index, 
+              data1=PASE_81cm,
+              data2=GHI,
+              data3=Exp_AV_diff,
+              data4=None, 
+              data_x_name='time', data1_name='Diffuser PASE', data2_name='Full sun exp', data3_name='Diffuser exp', 
+              data4_name='Gd(h)', c1='#9765EE', c2='#F1D90F', c3='#0F76F1', c4=None, ax1_name='W/m²', 
+              graph_name='Capt83_JJ_'+str(j_day)+'_'+GHI.index[0].strftime('%d_%m_%Y'), gd_color='#A8A7A9', 
+              y_inf=0, y_sup=950)
+    
+    RMSE['PASE'][str(j_day)] = rmse(PASE_81cm, Exp_AV_diff)
+    RRMSE['PASE'][str(j_day)] = rrmse(PASE_81cm, Exp_AV_diff)
+    
+    Daily_irradiation_PASE['AV_Exp'].append(np.sum(np.array(Exp_AV_diff))/60)    
+    Daily_irradiation_PASE['PASE'].append(np.sum(np.array(PASE_81cm))/60)
+    
+    if j_day==222:
+        CSD_1_PASE = PASE_81cm
+        CSD_1_AV_Exp = Exp_AV_diff
+        CSD_1_GHI = GHI
+        
+    if j_day==235:
+        CSD_2_PASE = PASE_81cm
+        CSD_2_AV_Exp = Exp_AV_diff
+        CSD_2_GHI = GHI
+        
+    if j_day==224:
+        OSD_1_PASE = PASE_81cm
+        OSD_1_AV_Exp = Exp_AV_diff
+        OSD_1_GHI = GHI
+        
+    if j_day==237:
+        OSD_2_PASE = PASE_81cm
+        OSD_2_AV_Exp = Exp_AV_diff
+        OSD_2_GHI = GHI
+        
+import matplotlib.pyplot as plt
+#### CLEAAAAAR SKY DAYYYYYYS
+
+plt.rc('xtick', labelsize=18) 
+plt.rc('ytick', labelsize=18) 
+
+fig, axs = plt.subplots(1, 2)
+fig.set_figwidth(20)
+fig.set_figheight(8)
+axs[0].plot(CSD_1_GHI.index.strftime('%H:%M'), CSD_1_GHI, '#F1D90F', linewidth=1.5)
+axs[0].plot(CSD_1_GHI.index.strftime('%H:%M'), CSD_1_AV_Exp, '#0F76F1', linewidth=1.5)
+axs[0].plot(CSD_1_GHI.index.strftime('%H:%M'), CSD_1_PASE, '#9765EE', linewidth=1.5)
+axs[0].set_ylim(0,900)
+axs[0].set_yticks([0,200,400,600,800])
+axs[0].set_xticks(['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00'])
+
+axs[1].plot(CSD_2_GHI.index.strftime('%H:%M'), CSD_2_GHI, '#F1D90F', linewidth=1.5)
+axs[1].plot(CSD_2_GHI.index.strftime('%H:%M'), CSD_2_AV_Exp, '#0F76F1', linewidth=1.5)
+axs[1].plot(CSD_2_GHI.index.strftime('%H:%M'), CSD_2_PASE, '#9765EE', linewidth=1.5)
+axs[1].set_ylim(0,900)
+axs[1].set_yticks([0,200,400,600,800])
+axs[1].set_xticks(['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00'])
+axs[1].legend(['Full sun exp', 'AV exp', 'PASE'], prop={'size': 18})
+
+for ax in axs.flat:
+    ax.label_outer()
+    ax.grid()
+
+fig.text(0.3, 0.91, str(CSD_1_GHI.index[0].strftime('%B %d %Y')), ha='center', weight="bold", fontsize=18)
+fig.text(0.7, 0.91, str(CSD_2_GHI.index[0].strftime('%B %d %Y')), ha='center', weight="bold", fontsize=18)
+fig.text(0.5, 0.025, 'Hours (UTC +2h)', ha='center', weight="bold", fontsize=20)
+fig.text(0.08, 0.5, 'Irradiance (W/m²)', va='center', rotation='vertical', weight="bold", fontsize=20)
+
+
+fig.text(0.189, 0.85, 'RMSE: '+str(np.round(RMSE['PASE'][str(222)],1))+' W/m²', ha='center', fontsize=18)
+fig.text(0.585, 0.851, 'RMSE: '+str(np.round(RMSE['PASE'][str(235)],1))+' W/m²', ha='center', fontsize=18)
+
+fig.subplots_adjust(wspace=0.025, 
+            hspace=0.01)
+    
+fig.savefig('OUTPUTS/GRAPHS/CSD_tousensemble_Siguesol.png', format='png')
+plt.close(fig)
+
+
+
+
+#### OVECAST SKY DAYYYYYYS
+
+fig, axs = plt.subplots(1, 2)
+fig.set_figwidth(20)
+fig.set_figheight(8)
+axs[0].plot(OSD_1_GHI.index.strftime('%H:%M'), OSD_1_GHI, '#F1D90F', linewidth=1.5)
+axs[0].plot(OSD_1_GHI.index.strftime('%H:%M'), OSD_1_AV_Exp, '#0F76F1', linewidth=1.5)
+axs[0].plot(OSD_1_GHI.index.strftime('%H:%M'), OSD_1_PASE, '#9765EE', linewidth=1.5)
+axs[0].set_ylim(0,900)
+axs[0].set_yticks([0,200,400,600,800])
+axs[0].set_xticks(['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00'])
+
+axs[1].plot(OSD_2_GHI.index.strftime('%H:%M'), OSD_2_GHI, '#F1D90F', linewidth=1.5)
+axs[1].plot(OSD_2_GHI.index.strftime('%H:%M'), OSD_2_AV_Exp, '#0F76F1', linewidth=1.5)
+axs[1].plot(OSD_2_GHI.index.strftime('%H:%M'), OSD_2_PASE, '#9765EE', linewidth=1.5)
+axs[1].set_ylim(0,900)
+axs[1].set_yticks([0,200,400,600,800])
+axs[1].set_xticks(['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00'])
+axs[1].legend(['Full sun exp', 'AV exp', 'PASE'], prop={'size': 18})
+
+for ax in axs.flat:
+    ax.label_outer()
+    ax.grid()
+
+fig.text(0.3, 0.91, str(OSD_1_GHI.index[0].strftime('%B %d %Y')), ha='center', weight="bold", fontsize=18)
+fig.text(0.7, 0.91, str(OSD_2_GHI.index[0].strftime('%B %d %Y')), ha='center', weight="bold", fontsize=18)
+fig.text(0.5, 0.025, 'Hours (UTC +2h)', ha='center', weight="bold", fontsize=20)
+fig.text(0.08, 0.5, 'Irradiance (W/m²)', va='center', rotation='vertical', weight="bold", fontsize=20)
+
+
+fig.text(0.187, 0.85, 'RMSE: '+str(np.round(RMSE['PASE'][str(224)],1))+' W/m²', ha='center', fontsize=18)
+fig.text(0.58, 0.851, 'RMSE: '+str(np.round(RMSE['PASE'][str(237)],1))+' W/m²', ha='center', fontsize=18)
+
+fig.subplots_adjust(wspace=0.025, 
+            hspace=0.01)
+    
+fig.savefig('OUTPUTS/GRAPHS/OSD_tousensemble_Siguesol.png', format='png')
+plt.close(fig)

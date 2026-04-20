@@ -856,6 +856,8 @@ class Ray_casting_scene:
             doy.sort()  # doy = [1, 2, 3, ..., 365]
             if type(self.geometry)==list:
                 temp_list = []
+            
+            reg = 0
             for day in doy:
                 
                 #Create sub-dataframe of day number "day"'s data
@@ -869,11 +871,33 @@ class Ray_casting_scene:
 
                 # Compute direct and diffuse irradiance on that day and store in the dict
                 irradianceMap_direct[day] = np.sum(self.dir_mask[:, list(df_subShade.index)] * df_subShade_merged['BHI'].to_numpy(), axis=1) * 10 ** -6 * 60 * 60 / n
+                
+                if reg==0:
+                    index_time = np.ones((1, len((self.dir_mask[:, list(df_subShade.index)] * df_subShade_merged['BHI'].to_numpy())[0,:])))*int(day)
+                    irradiance_direct = self.dir_mask[:, list(df_subShade.index)] * df_subShade_merged['BHI'].to_numpy()
+                else:
+                    irradiance_direct = np.append(irradiance_direct, (self.dir_mask[:, list(df_subShade.index)] * df_subShade_merged['BHI'].to_numpy()), axis=1)
+                    index_time = np.append(index_time, np.ones((1, len((self.dir_mask[:, list(df_subShade.index)] * df_subShade_merged['BHI'].to_numpy())[0,:])))*int(day), axis=1)
+                
+                
+                
                 if type(self.geometry) != list:  # no sun tracking
-                    irradianceMap_diffus[day] = self.compute_daily_diff_irradiation(df_subShade_merged.dropna(), n)
+                    irradianceMap_diffus[day], weighted = self.compute_daily_diff_irradiation(df_subShade_merged.ffill().bfill(), n)                    
                     indices = np.where(dfWeatherMerged['index'].dt.dayofyear == day)[0]
+                    
+                    if reg==0:
+                        irradiance_diffus = weighted.sum(axis=2)
+                    else:
+                        irradiance_diffus = np.append(irradiance_diffus, weighted.sum(axis=2), axis=0)
+                    
                     if self.diffusers is not None:
-                        irradianceMap_diffuser[day] = self.compute_daily_diffuser_irradiation(df_subShade_merged.dropna(), n)
+                        irradianceMap_diffuser[day], weighted = self.compute_daily_diffuser_irradiation(df_subShade_merged.ffill().bfill(), n)
+                        
+                        if reg==0:
+                            irradiance_diffuser = weighted
+                        else:
+                            irradiance_diffuser = np.append(irradiance_diffuser, weighted, axis=0)
+                        
                     else:
                         irradianceMap_diffuser[day] = np.zeros(irradianceMap_diffus[day].shape)
                 else:  # sun tracking -> in this case, the mask changes at each time step
@@ -896,7 +920,9 @@ class Ray_casting_scene:
                     # TODO check this new syntax : is it more efficient ?
                     temp_list.append(self.compute_daily_diff_irradiation(
                         df_subShade_merged.dropna(), n, df_subShade.index[rows_to_keep]))
-
+                
+                reg +=1
+                
             if type(self.geometry) == list:
                 irradianceMap_diffus = dict(zip(doy, temp_list))
 
@@ -911,6 +937,10 @@ class Ray_casting_scene:
             self.daily_dir_irr_spat[year] = pd.DataFrame.from_dict(irradianceMap_direct).to_numpy()    
             self.daily_diff_irr_spat[year] = pd.DataFrame.from_dict(irradianceMap_diffus).to_numpy()
             self.daily_diffuser_irr_spat[year] = pd.DataFrame.from_dict(irradianceMap_diffuser).to_numpy()
+            
+            
+            self.tot_irradiance = irradiance_diffuser + irradiance_diffus + np.transpose(irradiance_direct)
+            self.time_index = index_time
 
         if visualization == True:
             self.visualize_daily_irrad_map(year, julian_day)
@@ -1022,7 +1052,7 @@ class Ray_casting_scene:
             diff_irradiance_map = weighted.sum(axis=-1)
 
         diff_irradiance_map_MJ_m2 = diff_irradiance_map * 3600.0 * 1e-6 / n_freq
-        return diff_irradiance_map_MJ_m2  # shape (nSourcePoints,)
+        return diff_irradiance_map_MJ_m2, weighted  # shape (nSourcePoints,)
 
     def  compute_daily_diffuser_irradiation(self, df, n_freq):
         """
@@ -1040,7 +1070,7 @@ class Ray_casting_scene:
         weighted = ghi*outs
         diffuser_irradiance_map = weighted.sum(axis=0)
         diffuser_irradiance_map_MJ_m2 = diffuser_irradiance_map * 3600.0 * 1e-6 / n_freq
-        return diffuser_irradiance_map_MJ_m2
+        return diffuser_irradiance_map_MJ_m2, weighted
 
     def visualize_direct_light_map(self, Sun_P_map_to_visualize):
         """
