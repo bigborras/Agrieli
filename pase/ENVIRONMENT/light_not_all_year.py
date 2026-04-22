@@ -475,6 +475,8 @@ class Ray_casting_scene:
         else:  # no sun tracking
             self.diffuse_mask = self.get_diffuse_mask(self.geometry)
             self.dir_mask = self.get_direct_mask(sun_P, self.geometry)
+            if self.diffusers is not None:
+                self.compute_diffuser_map(sun_P)
             
 
         if visualization is True:
@@ -564,6 +566,22 @@ class Ray_casting_scene:
         diffuse_mask = diffuse_mask.reshape(self.n_sourcepoints, n_sky_elements)
 
         return diffuse_mask
+    
+    def compute_diffuser_map(self, sun_P):
+        """
+        Compute the map (i.e., the normalized energy reaching the source points)  of the diffusers.
+        pTarget (nPatch, 3): the direction of the sky patches
+        _cos_elev_patch (nPatch): the cosine of the zenith angle of each patch
+        weight (nSolPos, nPatch): weight of each patch for the rays transmitted by the diffusers
+        Output:
+            diffuser_map (nSolPos, nsourcepoints): the normalized energy reaching the source points from the diffusers
+        """
+        pTarget = np.column_stack([self.discrete_sky.x,
+                                   self.discrete_sky.y,
+                                   self.discrete_sky.z])
+        _cos_elev_patch = self.discrete_sky['cos(z)']
+        weight = self.diffusers.get_light_direction(sun_P, pTarget, self.discrete_sky['Normalized surf area'], np.sqrt(np.min(self.discrete_sky['solid_angle_sr'])))
+        self.diffuser_map = np.einsum('ij, j, kj->ik', weight, _cos_elev_patch, self.masks['Diffuser'])
 
 
     def get_direct_map_by_flag(self,Flags):

@@ -113,11 +113,6 @@ def save_simulation_metadata(loc: Optional[dict], av: Optional[dict] = None,
     if source is not None:
         metadata['source'] = source
 
-<<<<<<< HEAD
-    metadata = _to_native(metadata)
-
-=======
->>>>>>> develop
     # Saving metadata dictionary into YAML file
     with open(output_path, 'w', encoding='utf-8') as f:
         yaml.dump(metadata, f, allow_unicode=True)
