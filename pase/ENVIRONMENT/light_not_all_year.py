@@ -936,7 +936,10 @@ class Ray_casting_scene:
             self.daily_diff_irr_spat[year] = pd.DataFrame.from_dict(irradianceMap_diffus).to_numpy()
             self.daily_diffuser_irr_spat[year] = pd.DataFrame.from_dict(irradianceMap_diffuser).to_numpy()
             
-            self.tot_irradiance = irradiance_diffuser + irradiance_diffus + np.transpose(irradiance_direct)
+            if self.diffusers is None:
+                self.tot_irradiance = irradiance_diffus + np.transpose(irradiance_direct)
+            else:
+                self.tot_irradiance = irradiance_diffuser + irradiance_diffus + np.transpose(irradiance_direct)
             self.time_index = index_time
 
         if visualization == True:
