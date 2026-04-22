@@ -605,4 +605,3 @@ def _nearest_neighbor_distances(points: np.ndarray) -> np.ndarray:
 
     return np.asarray(distances)
 
-

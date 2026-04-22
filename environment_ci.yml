@@ -19,5 +19,5 @@ dependencies:
   - pyyaml
   - seaborn
   - yaml
-  - pytest==9.0.2
+  - pytest
   - pytest-cov

@@ -13,8 +13,6 @@ import yaml
 
 from pase.user_support_tools import PASE_Logger
 
-logger = logging.getLogger(__name__)
-
 VALID_TYPES = ['float', 'integer', 'string', 'boolean', 'list']
 
 class YAML_Inputs_provider:

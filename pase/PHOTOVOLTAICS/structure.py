@@ -196,7 +196,7 @@ class Purlin(PVStructurePart):
         self.polydata.rotate_x(90, inplace=True)
 
         # Tilt the purlin
-        self.tilt = panel_tilt_y  # [°]
+        self.tilt = panel_tilt_Y  # [°]
         self.polydata.rotate_y(self.tilt, inplace=True)
 
 

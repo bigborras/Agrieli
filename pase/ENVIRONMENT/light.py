@@ -4,10 +4,8 @@
 #Copyright (c) 2020-2024 - University of Liège - Digital Energy and Agriculture Lab (DEAL)
 #Authors : Roxane Bruhwyler (roxane.bruhwyler@uliege.be or roxane.bruhwyler@hotmail.com) and Nicolas De Cock (nicolas.decock1@gmail.com)
 #This file is part of the PASE software, and is distributed under the MIT license.
-from matplotlib.patches import Polygon
-from scipy.spatial import cKDTree
+
 from calendar import isleap
-import logging
 import numpy as np
 import pandas as pd
 import pyvista as pyV
@@ -22,20 +20,6 @@ from pase.DATA_MANAGEMENT.visualization_in_3D import open_pyvista_3D_visualizati
 from pase.ENVIRONMENT.sky_model import ReinhartSky, fibonacci_half_sphere
 from pase.ENVIRONMENT.sky_model import CIEStandardSky
 from pase.user_support_tools import PASE_Logger
-
-logger = logging.getLogger(__name__)
-
-def get_sun_vector(beta, gamma):
-    #Vectorial based system = {0,East=X, North=Y, Zenith=Z}
-    #beta : sun elevation (from -90 to 90°), negative angle means it's night
-    #gamma : azimuth from north to east
-    gamma, beta = gamma*np.pi/180, beta*np.pi/180
-    solar_vector = np.zeros((len(gamma),3))
-    solar_vector[:,0]=np.sin(gamma)*np.cos(beta)
-    solar_vector[:,1]=np.cos(gamma)*np.cos(beta)
-    solar_vector[:,2]=np.sin(beta)
-    #SOURCE : Kevin Anderson and Mark Mikofski, Slope-Aware Backtracking for Single-Axis Trackers, NREL
-    return solar_vector
 
 
 class Sun_positions:
@@ -69,7 +53,7 @@ class Sun_positions:
                                                   self.lat, 
                                                   self.long)
         
-        self.sun_vect_leapY = get_sun_vector(self.sp_leapY['elevation'], 
+        self.sun_vect_leapY = self.get_sun_vector(self.sp_leapY['elevation'], 
                                                   self.sp_leapY['azimuth'])
         
         self.sp_leapY['Top_atm_radiation'] = self.get_top_of_atm_radiation(index_leap_year,
@@ -83,11 +67,24 @@ class Sun_positions:
                                                      self.lat, 
                                                      self.long)
         
-        self.sun_vect_nonleapY = get_sun_vector(self.sp_nonleapY['elevation'], 
+        self.sun_vect_nonleapY = self.get_sun_vector(self.sp_nonleapY['elevation'], 
                                                      self.sp_nonleapY['azimuth'])
         
         self.sp_nonleapY['Top_atm_radiation'] = self.get_top_of_atm_radiation(index_com_year,
                                                                   n)
+        
+        
+    def get_sun_vector(self, beta, gamma):
+        #Vectorial based system = {0,East=X, North=Y, Zenith=Z}
+        #beta : sun elevation (from -90 to 90°), negative angle means it's night
+        #gamma : azimuth from north to east
+        gamma, beta = gamma*np.pi/180, beta*np.pi/180
+        solar_vector = np.zeros((len(gamma),3))
+        solar_vector[:,0]=np.sin(gamma)*np.cos(beta)
+        solar_vector[:,1]=np.cos(gamma)*np.cos(beta)
+        solar_vector[:,2]=np.sin(beta)
+        #SOURCE : Kevin Anderson and Mark Mikofski, Slope-Aware Backtracking for Single-Axis Trackers, NREL
+        return solar_vector
         
     def get_top_of_atm_radiation(self, index, n):
         """
@@ -151,6 +148,7 @@ class Light:
             BHI = self.get_beam_horizontal_radiation(GHI, DHI)
             Ai = self.get_anisotropy_index(rad_top_atm, BHI)
             f = self.get_modulating_factor(GHI, BHI)
+
 
             if sky_type_source == 'uniform':
                 cie_sky_type = [5]*n_timesteps  # Uniform sky (type 5) * n hourly timesteps in the year
@@ -291,8 +289,8 @@ class Light:
             if np.isnan(v['Kc']):
                 temp_list.append(np.nan)
             else:
-                dist = np.sqrt((self.sky_type_lut['Kc']-v['Kc'])**2 + (self.sky_type_lut['Cle']-v['Cle'])**2)
-                i = np.argmin(dist)
+                i = ((self.sky_type_lut['Kc']-v['Kc']) *
+                     (self.sky_type_lut['Cle']-v['Cle'])).abs().idxmin()
                 temp_list.append(int(self.sky_type_lut['CIE Sky Type'].iloc[i]))
 
         return temp_list
@@ -306,7 +304,7 @@ class Sun_positions_sampled:
         self.long = long
         self.loc_name = loc_name
         self.get_solar_positions_sampled(lat, long, precision_lvl, freq_deter, TZ)
-        self.solar_vector = get_sun_vector(self.SP['elevation'], self.SP['azimuth'])
+        self.get_sun_vector(self.SP['elevation'], self.SP['azimuth'])
         #self.get_sun_path_diagram()
         #self.get_PVSyst_Plot()
    
@@ -347,6 +345,22 @@ class Sun_positions_sampled:
             SP = solar_position
         #Positions when the sun elevation is below the horizon are discarded to save computation ressources    
         self.SP = SP.loc[SP['elevation']>=0]
+        
+                
+   
+            
+               
+         
+    def get_sun_vector(self, beta, gamma):
+        #Vectorial based system = {0,East=X, North=Y, Zenith=Z}
+        #beta : sun elevation (from -90 to 90°), negative angle means it's night
+        #gamma : azimuth from north to east
+        gamma, beta = gamma*np.pi/180, beta*np.pi/180
+        self.solar_vector = np.zeros((len(gamma),3))
+        self.solar_vector[:,0]=np.sin(gamma)*np.cos(beta)
+        self.solar_vector[:,1]=np.cos(gamma)*np.cos(beta)
+        self.solar_vector[:,2]=np.sin(beta)
+        #SOURCE : Kevin Anderson and Mark Mikofski, Slope-Aware Backtracking for Single-Axis Trackers, NREL
         
     def get_sun_path_diagram(self):
         
@@ -467,19 +481,18 @@ class Ray_casting_scene:
                 self.dir_mask[:, time] = dirrr_map
                 self.diffuse_mask[:, time, :] = difff_map
         else:  # no sun tracking
-            self.masks = self.get_mask_from_sky_dir(self.geometry)
-            self.diffuse_mask = self.masks['Diffuse']
+            self.diffuse_mask = self.get_diffuse_mask(self.geometry)
             self.dir_mask = self.get_direct_mask(sun_P, self.geometry)
-            if self.diffusers is not None:
-                self.compute_diffuser_map(sun_P)
 
-        if visualization is True:
+
+        if visualization == True:
             self.visualize_direct_light_map(Sun_P_map_to_visualize)
             self.visualize_diffuse_light_map(Sun_P_map_to_visualize)
         else:
             pass
 
-    def self_intercept(self,SourcePoints,intercept_points,id_rays_stopped, id_cells = None,tol = 0.01):
+
+    def self_intercept(self,SourcePoints,intercept_points,id_rays_stopped,tol = 0.01):
         """
         Private method, used to discard auto-intercept of rays. This can happend when a mesh has been
         done on a geometry (e.g. on a top of a PV). The ray can be intercept nearly at his starting position
@@ -494,94 +507,11 @@ class Ray_casting_scene:
         Returns:
            cleaned id_rays_stopped list where the auto-interception have been removed
         """
-        if id_cells is None:id_cells=np.zeros(id_rays_stopped.shape)
+        
         delta = np.linalg.norm(intercept_points - SourcePoints[id_rays_stopped,:], axis=1)
-        id_rays_filt, indices = np.unique(id_rays_stopped[delta>tol], return_index=True)
-        return id_rays_filt, id_cells[delta>tol][indices]
-
-    def get_mask_from_sky_dir(self, geometry):
-        """
-        Create the visualisation matrices for all the different element type in the geometry. One matrix is created per
-         type plus one matrix for the diffuse sky (called 'diffuse')
-
-        Parameters:
-             geometry: geometry set at the initialization of the instance
-        Returns:
-              masks[dict]: dictionary containing the  different visualisation matrices.
-              The keys correspond to the different element types in the geometry (i.e. 'Diffuse', 'PV', 'Diffuser', etc.)
-        """
-        masks = {}
-        try:
-            if geometry.number_of_cells == 0:
-                print("Geometry is empty. Returning full diffuse illumination.")
-                masks['Diffuse'] = np.ones(self.n_sourcepoints, dtype=np.float16)
-                return masks
-        except AttributeError:
-            if geometry.polydata_all_centrals().number_of_cells == 0:
-                print("Geometry is empty. Returning full diffuse illumination.")
-                masks['Diffuse'] = np.ones(self.n_sourcepoints, dtype=np.float16)
-                return masks
-        # Get direction of ray to reach the small suns and compute the sky view of each point
-        pTarget = np.column_stack([self.discrete_sky.x,
-                                   self.discrete_sky.y,
-                                   self.discrete_sky.z])
-        n_sky_elements = len(self.discrete_sky)
-
-        # Creation of the source points array (Nx3) with N = len(Source) * len(n_sky_elements)
-        SourcePoints = np.repeat(np.column_stack((
-            self.sourcepoints[:, 0],
-            self.sourcepoints[:, 1],
-            self.sourcepoints[:, 2]
-        )),
-            n_sky_elements,
-            axis=0)
-
-        # Creation of the target points array (Nx3) with N = len(Source) * len(n_sky_elements)
-        TargetPoints = np.tile(pTarget, [self.n_sourcepoints, 1])
-
-        # Computation of the ray interception of the N rays
-        # id_rays_stopped provided the index of the ray which has been intercepted
-        try:
-            intercept_points, id_rays_stopped, id_intercept_cell = (geometry
-                                                                    .polydata_all_centrals()
-                                                                    .multi_ray_trace(
-                SourcePoints,
-                TargetPoints,
-                first_point=False,
-                retry=False))
-            id_rays_stopped_filtred, id_intercept_cell_filtered = self.self_intercept(SourcePoints, intercept_points,
-                                                                                      id_rays_stopped,
-                                                                                      id_intercept_cell, tol=0.01)
-            hit_object = geometry.polydata_all_centrals().cell_data['Type'][id_intercept_cell_filtered]
-            ind_diffuse = np.where(hit_object != 'Diffuser')
-            masks['Diffuse'] = np.ones(self.n_sourcepoints * n_sky_elements, bool)
-            masks['Diffuse'][id_rays_stopped_filtred[ind_diffuse]] = 0
-            masks['Diffuse'] = masks['Diffuse'].reshape(self.n_sourcepoints, n_sky_elements)
-
-            # Loop over types of objects it in the ray casting stage, e.g. "Diffuser"
-            # and "PV"
-            for object_type in np.unique(hit_object):
-                ind = np.where(hit_object == object_type)
-                masks[object_type] = np.zeros(self.n_sourcepoints * n_sky_elements, bool)
-                masks[object_type][id_rays_stopped_filtred[ind]] = 1
-                masks[object_type] = masks[object_type].reshape(self.n_sourcepoints, n_sky_elements)
-
-        except AttributeError:
-            intercept_points, id_rays_stopped, id_intercept_cell = geometry.multi_ray_trace(
-                SourcePoints,
-                TargetPoints,
-                first_point=False,
-                retry=False)
-
-            id_rays_stopped_filtred, _ = self.self_intercept(SourcePoints, intercept_points, id_rays_stopped, tol=0.01)
-
-            masks['Diffuse'] = np.ones(self.n_sourcepoints * n_sky_elements, bool)
-            masks['Diffuse'][id_rays_stopped_filtred] = 0
-
-            masks['Diffuse'] = masks['Diffuse'].reshape(self.n_sourcepoints, n_sky_elements)
-
-        return masks
-
+        return np.unique(id_rays_stopped[delta>tol])
+        
+ 
     def get_diffuse_mask(self, geometry):
         """
         Public method, compute the diffuse light at the point sources defined
@@ -594,21 +524,16 @@ class Ray_casting_scene:
         """
 
         # Handle empty geometry: return full diffuse light
-        try:
-            if geometry.polydata_all_centrals().number_of_cells == 0:
-                logger.info("Geometry is empty. Returning full diffuse illumination.")
-                return np.ones(self.n_sourcepoints, dtype=np.float16)
-        except AttributeError:
-            if geometry.number_of_cells == 0:
-                logger.info("Geometry is empty. Returning full diffuse illumination.")
-                return np.ones(self.n_sourcepoints, dtype=np.float16)
-
+        if geometry.number_of_cells == 0 :
+            print("Geometry is empty. Returning full diffuse illumination.")
+            return np.ones(self.n_sourcepoints, dtype=np.float16)
+    
         #Get direction of ray to reach the small suns and compute the sky view of each point
         pTarget = np.column_stack([self.discrete_sky.x,
                                    self.discrete_sky.y,
                                    self.discrete_sky.z])
         n_sky_elements = len(self.discrete_sky)
-
+        
         #Creation of the source points array (Nx3) with N = len(Source) * len(n_sky_elements)
         SourcePoints = np.repeat(np.column_stack((
                                                   self.sourcepoints[:,0],
@@ -640,7 +565,7 @@ class Ray_casting_scene:
                 retry=False)
 
         
-        id_rays_stopped_filtred, _ = self.self_intercept(SourcePoints,intercept_points,id_rays_stopped,tol = 0.01)
+        id_rays_stopped_filtred = self.self_intercept(SourcePoints,intercept_points,id_rays_stopped,tol = 0.01)
 
         diffuse_mask = np.ones(self.n_sourcepoints*n_sky_elements, bool)
         diffuse_mask[id_rays_stopped_filtred] = 0
@@ -649,21 +574,6 @@ class Ray_casting_scene:
 
         return diffuse_mask
 
-    def compute_diffuser_map(self, sun_P):
-        """
-        Compute the map (i.e., the normalized energy reaching the source points)  of the diffusers.
-        pTarget (nPatch, 3): the direction of the sky patches
-        _cos_elev_patch (nPatch): the cosine of the zenith angle of each patch
-        weight (nSolPos, nPatch): weight of each patch for the rays transmitted by the diffusers
-        Output:
-            diffuser_map (nSolPos, nsourcepoints): the normalized energy reaching the source points from the diffusers
-        """
-        pTarget = np.column_stack([self.discrete_sky.x,
-                                   self.discrete_sky.y,
-                                   self.discrete_sky.z])
-        _cos_elev_patch = self.discrete_sky['cos(z)']
-        weight = self.diffusers.get_light_direction(sun_P, pTarget, self.discrete_sky['Normalized surf area'], np.sqrt(np.min(self.discrete_sky['solid_angle_sr'])))
-        self.diffuser_map = np.einsum('ij, j, kj->ik', weight, _cos_elev_patch, self.masks['Diffuser'])
 
     def get_direct_map_by_flag(self,Flags):
         """
@@ -695,7 +605,8 @@ class Ray_casting_scene:
         
         Index = self.mesh.get_source_points_index(Flags)
         return self.diffuse_mask[Index]
-
+    
+    
     def get_irradiation_map_by_flag(self,Flags):
         """
         Public method, filter the computed Diffuse_Map based on flags
@@ -720,7 +631,11 @@ class Ray_casting_scene:
         
         
         Parameters:
+<<<<<<< HEAD
             sun_P (int): sun positions  # TODO the type (int) seems wrong here
+=======
+            sun_P (int): sun positions
+>>>>>>> develop
 
         Returns:
            direct_ID_t_map (np.array n x t):  Providing a matrix of boolean (0/1) for each source points (n) and each
@@ -728,16 +643,10 @@ class Ray_casting_scene:
         """
 
         # Handle empty geometry: return full direct light
-        try:
-            if geometry.polydata_all_centrals().number_of_cells == 0 :
-                n_sun_positions = sun_P.shape[0]
-                logger.info("Geometry is empty. Returning full direct illumination.")
-                return np.ones((self.n_sourcepoints, n_sun_positions), dtype=np.uint16)
-        except:
-            if geometry.number_of_cells == 0:
-                n_sun_positions = sun_P.shape[0]
-                logger.info("Geometry is empty. Returning full direct illumination.")
-                return np.ones((self.n_sourcepoints, n_sun_positions), dtype=np.uint16)
+        if geometry.number_of_cells == 0 :
+            n_sun_positions = sun_P.shape[0]
+            print("Geometry is empty. Returning full direct illumination.")
+            return np.ones((self.n_sourcepoints, n_sun_positions), dtype=np.uint16)
 
         #Creation of the source points array (Nx3) with N = len(Source) * len(sun_positions)
         SourcePoints = np.repeat(np.column_stack((
@@ -771,10 +680,13 @@ class Ray_casting_scene:
         if len(intercept_points)==0:
             pass
         else:
-            id_rays_stopped_filtred, _ = self.self_intercept(SourcePoints,intercept_points,id_rays_stopped,tol = 0.01)
+            id_rays_stopped_filtred = self.self_intercept(SourcePoints,intercept_points,id_rays_stopped,tol = 0.01)
             #Computation of the shade by setting at 0 the locations where rays were intercepted
             direct_1D_map[id_rays_stopped_filtred] = 0
-
+        
+        
+    
+        
         if type(self.geometry) != list:
         #Reshape of direct map to get a ID,t map
             direct_ID_t_map =  direct_1D_map.reshape(self.n_sourcepoints,
@@ -868,6 +780,7 @@ class Ray_casting_scene:
                         irradianceMap_diffuser[day] = self.compute_daily_diffuser_irradiation(df_subShade_merged.dropna(), n)
                     else:
                         irradianceMap_diffuser[day] = np.zeros(irradianceMap_diffus[day].shape)
+
                 else:  # sun tracking -> in this case, the mask changes at each time step
                     PASE_Logger(f'{day=}', level='DEBUG')
                     PASE_Logger(f'{df_subShade.index=}', level='DEBUG')
@@ -978,15 +891,7 @@ class Ray_casting_scene:
             return res
 
     def compute_daily_diff_irradiation(self, df, n_freq, indices=None):
-        """
-        Compute the daily irradiation received by each source points from the diffusers.
-        Input:
-            df (pandas DataFrame of size T): Weather data with at least 'GHI' and 'SolPosInd' columns.
-            n_freq (int) : number of samples per hours
-            indices (Mask of bool values) indices of the rows where CIE sky is a number
-        Output:
-            diff_irradiance_map_MJ_m2: daily diffuse irradiance in MJ/m²
-        """
+        
         dhi = df['DHI'].to_numpy()  # (T,)
         az = df['azimuth'].to_numpy()  # (T,)
         el = df['elevation'].to_numpy()  # (T,)
@@ -1055,7 +960,7 @@ class Ray_casting_scene:
         else:
             geo = self.geometry
 
-        open_pyvista_3D_visualization(self.sourcepoints[:, :],
+        open_pyvista_3D_visualization(self.sourcepoints[:, :-1],
                                       self.dir_mask[:, Sun_P_map_to_visualize],
                                       geo,
                                       "Direct map [-]")
@@ -1092,7 +997,7 @@ class Ray_casting_scene:
             map_to_display = np.array(diffuse_shaded_weights_map)
 
 
-        open_pyvista_3D_visualization(self.sourcepoints[:, :],
+        open_pyvista_3D_visualization(self.sourcepoints[:, :-1],
                                       np.array(map_to_display, dtype=np.float32),
                                       geo,
                                       "Unweighted shaded diffuse map [-]")
@@ -1185,7 +1090,7 @@ class Ray_casting_scene:
         else:
             geo = self.geometry
 
-        open_pyvista_3D_visualization(self.sourcepoints[:, :],
+        open_pyvista_3D_visualization(self.sourcepoints[:, :-1],
                                       self.daily_irr_spat[str(year)][:,
                                       julian_day],
                                       geo,

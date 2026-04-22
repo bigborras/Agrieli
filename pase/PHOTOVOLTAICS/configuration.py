@@ -936,6 +936,7 @@ class PVConfiguration3D(MultiBlockPASE):
         )
         return box.triangulate()
 
+
     # ---- Generation ----
     def create_regular_central(self, pv_config: Dict[str, Any]) -> None:
         """
@@ -976,7 +977,7 @@ class PVConfiguration3D(MultiBlockPASE):
             "NumberOfPanelsX", "NumberOfPanelsY",
             "RepetitionDistanceOfPVBlocksX", "RepetitionDistanceOfPVBlocksY",
             "NumberOfPVBlocksX", "NumberOfPVBlocksY",
-            "Height", "CentralAzimut", "TiltY",
+            "Height", "CentralAzimut", "TiltY", 'Hinge',
         ]
         missing = [k for k in required if k not in config]
         if missing:

@@ -34,7 +34,7 @@ Loc_1 = YAML_Inputs_provider(file='Example1_loc.yaml', subpath='SCENARIOS').inpu
 # Import PV system and PV modules parameters
 AV_1 = YAML_Inputs_provider(file='Example1_AV.yaml', subpath='AV_CENTRAL').inputs
 PV_module_1 = YAML_Inputs_provider(file='Example1_PV_Module.yaml', subpath=os.path.join('HARDWARE','PV_MODULES')).inputs
-Structure = YAML_Inputs_provider(file='agrivoltaic_fence.yaml', subpath=os.path.join('HARDWARE', 'STRUCTURES')).inputs
+Structure = YAML_Inputs_provider(file='Example1_PV_structure.yaml', subpath=os.path.join('HARDWARE', 'STRUCTURES')).inputs
 crop_config = YAML_Inputs_provider(file='simple_example.yml', subpath=os.path.join('CROPS', 'config')).inputs
 
 # InputsEvaluator is there to safeguard computing time and memory usage by checking some parameters values
@@ -104,6 +104,9 @@ Sun_positions_complete = Sun_positions(Loc_1['Latitude'],
 PV_1_3Dconfig = PV_Configuration_3D(PV_params_dict,
                                     Sun_positions_samp.solar_vector,
                                     visualization=True)  # !!!! Problem with rotation angle that are negative
+
+
+
 
 # Initiation of the object containing points of interest to compute light
 M = Mesh()

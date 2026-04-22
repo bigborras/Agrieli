@@ -272,6 +272,7 @@ class PV_Production:
             tiltY = tiltY_limited*180/np.pi
             
         return tiltY, sun_vect_central_coord
+
     def get_ground_coverage_ratio(self, tiltY_deg):
 
         #Ground coverage ratio (fraction of ground covered by the projection of PV panels), computed at each instant.
