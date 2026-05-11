@@ -36,7 +36,7 @@ def rrmse(predictions, targets):
 
 PASE_Logger()
 
-Loc_1 = YAML_Inputs_provider(file='Siguesol_AV_loc.yaml', subpath='SCENARIOS').inputs
+Loc_1 = YAML_Inputs_provider(file='Siguesol_AV_loc_cal.yaml', subpath='SCENARIOS').inputs
 
 AV_1 = YAML_Inputs_provider(file='AV_Siguesol_without_diffusers.yaml', subpath='AV_CENTRAL').inputs
 PV_module_1 = YAML_Inputs_provider(file='PV_module_SigueSOL.yaml', subpath=os.path.join('HARDWARE','PV_MODULES')).inputs
