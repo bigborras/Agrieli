@@ -467,10 +467,10 @@ if __name__ == '__main__':
     lookup = precompute_irradiance(ground_mesh, panel_pd, wd)
 
     # Run the three simulations
-    r_toy     = run_toy(grids)
-    r_weather = run_real_weather(grids, wd)
+    #r_toy     = run_toy(grids)
+    #r_weather = run_real_weather(grids, wd)
     r_spatial = run_spatial(grids, wd, lookup)
-
+"""
     # Comparison table
     print("\n=== Biomass comparison (90-day simulation) ===")
     b = {
@@ -502,3 +502,4 @@ if __name__ == '__main__':
     # 2. 3D spatial irradiance map for simulation day 0 (PyVista)
     print("  2/2 — 3D irradiance map for day 0 (PyVista) ...")
     visualize_irradiance_3d(ground_mesh, panel_pd, lookup, doy=0)
+"""

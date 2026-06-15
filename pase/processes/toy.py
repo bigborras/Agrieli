@@ -65,6 +65,8 @@ Usage:
 from pase.processes.spec import IOField
 from pase.processes.model import BaseProcessModel
 
+import math
+
 
 # ---------------------------------------------------------------------------
 # 1. Climate forcing  (quarter_hourly)
@@ -192,7 +194,7 @@ class RotationManagementModel(BaseProcessModel):
 
     _DEFAULT_CROP = {
         'start_s':          0,
-        'rue':              1.5,
+        #'rue':              1.5,
         'specific_lai':     0.02,
         'optimal_water_mm': 60.0,
         'optimal_n_kg_ha':  15.0,
@@ -218,7 +220,7 @@ class RotationManagementModel(BaseProcessModel):
 
     def outputs(self):
         return [
-            IOField('crop.rue',              '-'),
+            #IOField('crop.rue',              '-'),
             IOField('crop.specific_lai',     '-'),
             IOField('crop.optimal_water_mm', 'mm'),
             IOField('crop.optimal_n_kg_ha',  'kg/ha'),
@@ -233,12 +235,16 @@ class RotationManagementModel(BaseProcessModel):
         crop_changed = 1 if (t == 0 or active['start_s'] != prev['start_s']) else 0
 
         return {
-            'crop.rue':              active['rue'],
+            #'crop.rue':              active['rue'],
             'crop.specific_lai':     active['specific_lai'],
             'crop.optimal_water_mm': active['optimal_water_mm'],
             'crop.optimal_n_kg_ha':  active['optimal_n_kg_ha'],
             'crop.changed':          crop_changed,
         }
+    
+
+
+
 
 
 # ---------------------------------------------------------------------------
@@ -454,6 +460,93 @@ class CropStressModel(BaseProcessModel):
         }
 
 
+class CropPhenologySIMPLE(BaseProcessModel):
+    """Computation of the variable f_Solar of the crop model SIMPLE
+    based on the cumulative temperature to challenge the integration of
+    a new toy.
+
+    Parameters
+    ----------
+    Tbase : base temperature for phenological development and also for 
+                crop growth
+    fSolar_Max : the maximum fraction of radiation interception that a crop 
+                can reach (-).
+    I50A : the cumulative temperature required for leaf area development to
+                intercept 50% of solar radiation during canopy closure (°C d).
+    I50B : the cumulative temperature required from maturity to 50% of 
+                radiation interception during canopy senescence (°C d).
+    I50C : the cumulative temperature where fSolar reaches fSolar_Max (°C d).
+    Tsum : the cumulative temperature requirement from sowing to maturity
+                (°C d).
+    I50_max_water : maximum daily increase in I50B due to drought stress (°C d).    
+    """
+
+    process_id = 'crop.PhenologySIMPLE'
+    frequency  = 'daily'
+
+    def __init__(self, Tbase=0.5, fSolar_Max=0.95, I50A=400, I50B=200, I50C=None, Tsum=2000, I50_max_water=25):
+        self._Tbase = Tbase
+        self._fSolar_Max = fSolar_Max
+        self._I50A = I50A
+        self._I50B = I50B
+        if I50C is None:
+            self._I50C = I50A + (Tsum-I50B-I50A)/2
+        else:
+            self._I50C = I50C
+        self._Tsum = Tsum
+        self._I50_max_water = I50_max_water
+
+    def inputs(self):
+        return [IOField('crop.water_stress', '-'),
+                IOField('crop.TT', 'degC'),
+                IOField('crop.I50B_Wstressed', 'degC'),
+                IOField('climate.temperature_c', 'degC', aggregation='mean')]
+
+    def outputs(self):
+        return [
+            IOField('crop.rue', '-'),
+            IOField('crop.TT', 'degC'),
+            IOField('crop.I50B_Wstressed', 'degC')
+        ]
+
+    def run(self, inputs):
+        
+        TT = inputs['crop.TT']
+        if TT is None:
+            TT = 0
+        if inputs['climate.temperature_c'] > self._Tbase:
+            TT += (inputs['climate.temperature_c']-self._Tbase)
+        else:
+            pass
+        
+        
+        I50B_Wstressed = inputs['crop.I50B_Wstressed']
+        if I50B_Wstressed is None:
+            I50B_Wstressed = self._I50B            
+        I50B_Wstressed += self._I50_max_water*(1-inputs['crop.water_stress'])
+
+
+        if (1-inputs['crop.water_stress'])<0.1:
+            fSolar_Wstressed = 0.9 + (1-inputs['crop.water_stress'])
+        else:
+            fSolar_Wstressed = 1
+        
+        
+        if TT <= self._I50C:
+            fSolar = self._fSolar_Max/(1+(math.exp(-0.01*(TT-self._I50A))))
+        else:
+            fSolar = self._fSolar_Max/(1
+                            +(math.exp(0.01*(TT-(self._Tsum-I50B_Wstressed)))))
+        fSolar = fSolar*fSolar_Wstressed
+
+        return {
+            'crop.rue': fSolar,
+            'crop.TT': TT,
+            'crop.I50B_Wstressed': I50B_Wstressed 
+        }
+
+
+
 # ---------------------------------------------------------------------------
 # 8. Plant growth  (daily)
 # ---------------------------------------------------------------------------
@@ -622,6 +715,7 @@ _MODEL_CLASSES = [
     SoilWaterBalanceModel,
     SoilNitrogenModel,
     CropStressModel,
+    CropPhenologySIMPLE,
     CropGrowthModel,
     AnimalHerdModel,
 ]
