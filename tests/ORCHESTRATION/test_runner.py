@@ -23,7 +23,7 @@ from pase.orchestration.runner import load_pipeline_config, run_pipeline
 # - test_run_pipeline_unknown_process_raises: checks unknown process id is rejected.
 
 # Absolute path to the demo YAML, independent of pytest working directory
-DEMO_YAML = str(Path(__file__).parent.parent / 'INPUTS' / 'SCENARIOS' / 'modular_demo.yaml')
+DEMO_YAML = str(Path(__file__).parent.parent.parent / 'INPUTS' / 'SCENARIOS' / 'modular_demo.yaml')
 
 
 def _demo_grids():
