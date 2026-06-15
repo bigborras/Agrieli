@@ -1,5 +1,4 @@
 import numpy as np
-from fontTools.ttLib import xmlToTag
 
 from pase.conversion_functions import (cart_to_sph,
                                        sph_to_cart,
@@ -19,8 +18,6 @@ def test_cart_to_sph():
         az, zenith = cart_to_sph(xi,yi,zi) # transform cartesian coordinates (1) to spherical coordinates (2*)
         assert az == true_az[i] #compare (2*) to (2) for each point individually
         assert zenith == true_zen[i]
-
-cart_coord = np.array([x,y,z]).T
 
 def test_cart_to_sph_vector():
     az, zenith = cart_to_sph(x,y,z) # equivalent to the previous test but with vector entries
