@@ -10,9 +10,9 @@
 simulation:
   scenario_id: modular_demo_spatial_v1
   time:
-    t0: "2026-03-01T00:00:00Z"
+    t0: "2026-01-01T00:00:00Z"
     dt_s: 900                   # base step = quarter_hourly (900 s)
-  duration_s: 7776000           # 90 days
+  duration_s: 21600000           # 90 days
   categories:
     - climate
     - management
@@ -26,7 +26,7 @@ simulation:
         n_available_kg_ha: 25.0
     crop:
       state:
-        start: "2026-03-01T00:00:00Z"
+        start: "2026-01-01T00:00:00Z"
         biomass_kg_m2: 0.0
         lai: 0.0
     animal:
@@ -42,6 +42,7 @@ processes:
   - soil.water_balance
   - soil.nitrogen
   - crop.stress
+  - crop.PhenologySIMPLE
   - crop.growth
   - animal.herd
 
@@ -55,11 +56,13 @@ workflow:
     - soil.water_balance
     - soil.nitrogen
     - crop.stress
+    - crop.PhenologySIMPLE
     - crop.growth
     - animal.herd
   required_outputs:
     - soil.water_mm
     - soil.n_available_kg_ha
+    - crop.rue
     - crop.biomass_kg_m2
     - animal.excretion_kg_ha
   external_inputs: []
@@ -82,11 +85,6 @@ process_parameters:
         specific_lai: 0.02
         optimal_water_mm: 80.0
         optimal_n_kg_ha: 20.0
-      - start_day: 45               # Culture 2 (J45–J90)
-        rue: 1.2
-        specific_lai: 0.018
-        optimal_water_mm: 60.0
-        optimal_n_kg_ha: 15.0
 
   management.grazing:
     grazing_schedule:
@@ -103,9 +101,17 @@ process_parameters:
   soil.nitrogen:
     uptake_coeff: 0.04
     initial_kg_ha: 25.0
-
+    
   crop.growth:
     initial_biomass: 0.0
+    
+  crop.PhenologySIMPLE:
+    Tbase: 0
+    fSolar_Max: 0.95
+    I50A: 480
+    I50B: 200
+    Tsum: 2200
+    I50_max_water: 25
 
   animal.herd:
     grazing_rate: 0.001
