@@ -231,9 +231,6 @@ class SpatialCropGrowthModel(BaseProcessModel):
     process_id = 'crop.growth'
     frequency  = 'daily'
 
-    def __init__(self, initial_biomass=0.0):
-        self._initial_biomass = initial_biomass
-
     def inputs(self):
         return [
             # Precomputed irradiance map (MJ/m^2/day per ground cell) - daily
@@ -247,6 +244,8 @@ class SpatialCropGrowthModel(BaseProcessModel):
             IOField('crop.rue',                  '-'),
             IOField('crop.specific_lai',         '-'),
             IOField('crop.changed',              '-'),
+            # biomass to reset to on a new crop — produced by RotationManagementModel
+            IOField('crop.initial_biomass_kg_m2', 'kg/m^2'),
             # Previous-day animal consumption (Pattern 1 feedback, cross-frequency)
             IOField('animal.biomass_consumed_kg_m2',   'kg/m^2', aggregation='sum'),
         ]
@@ -262,7 +261,7 @@ class SpatialCropGrowthModel(BaseProcessModel):
         biomass      = inputs['crop.biomass_kg_m2']
 
         if crop_changed or biomass is None:
-            biomass = self._initial_biomass
+            biomass = inputs['crop.initial_biomass_kg_m2']
 
         # Spatial mean irradiance (MJ/m^2/day) - already in daily units,
         # no conversion needed unlike the scalar W/m^2 path
@@ -318,8 +317,9 @@ def run_spatial(grids, weather_data, lookup):
     proc_params = load_pipeline_config(SPATIAL_YAML).get('process_parameters', {})
     provider = build_model_provider(proc_params=proc_params, weather_data=weather_data, t0=T0)
 
-    # Replace scalar crop.growth with the spatial version
-    provider['crop.growth'] = SpatialCropGrowthModel(initial_biomass=0.0)
+    # Replace scalar crop.growth with the spatial version (initial biomass now
+    # comes from the rotation schedule, like the scalar CropGrowthModel)
+    provider['crop.growth'] = SpatialCropGrowthModel()
 
     # Add daily irradiance map model (lookup only, no runtime geometry)
     provider['climate.irradiance'] = IrradianceMapModel(

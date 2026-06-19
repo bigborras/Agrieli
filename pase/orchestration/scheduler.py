@@ -19,18 +19,18 @@ Convention (MVP): monthly = 30 days = 2 592 000 s.
 """
 
 import warnings
+from numbers import Integral
 
-from pase.processes.spec import FREQUENCY_TO_SECONDS
+from pase.processes.spec import frequency_period_s
 
 
 def frequency_to_seconds(frequency):
-    """Return the period in seconds for a named frequency."""
-    if frequency not in FREQUENCY_TO_SECONDS:
-        raise ValueError(
-            f"Unknown frequency '{frequency}'. "
-            f"Valid values: {list(FREQUENCY_TO_SECONDS.keys())}"
-        )
-    return FREQUENCY_TO_SECONDS[frequency]
+    """Return the period in seconds for a registered frequency.
+
+    Thin wrapper kept for the scheduler/orchestrator call sites; delegates to
+    the frequency registry (raises ValueError for an unknown frequency).
+    """
+    return frequency_period_s(frequency)
 
 
 class WorkflowScheduler:
@@ -46,7 +46,7 @@ class WorkflowScheduler:
     """
 
     def __init__(self, processes, base_dt_s, *, explicit_order=None):
-        if not isinstance(base_dt_s, int) or base_dt_s <= 0:
+        if not isinstance(base_dt_s, Integral) or base_dt_s <= 0:
             raise ValueError("'base_dt_s' must be a positive integer")
 
         self.processes  = processes

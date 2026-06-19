@@ -16,7 +16,7 @@ This module exposes a strict internal API:
 Design contract (SharedState):
 - Inputs are assumed normalized upstream; this module enforces a strict contract.
 - Categories are closed: climate, soil, crop, management, animal.
-- Each category follows the canonical structure: static / state / history / units.
+- Each category follows the canonical structure: state / history / units.
 - Grids are stored in meta.grids as a dict of Mesh references (not copies).
   Two keys are constrained by the categories they serve:
     - 'crop': 2D ground Mesh for crop variables (required when crop category exists).
@@ -30,17 +30,109 @@ Design contract (SharedState):
 """
 
 from datetime import datetime, timedelta
+from numbers import Integral
 
 from pint import UnitRegistry
-from pint.errors import PintError
+from pint.errors import OffsetUnitCalculusError, PintError
 
 from pase.ENVIRONMENT.mesh import Mesh
 
 
-CATEGORY_NAMES = ('climate', 'soil', 'crop', 'management', 'animal')
+# Registered simulation categories (domain namespaces). This list is the single
+# source of truth; insertion order is preserved so payload blocks are built
+# deterministically. Integrators add a domain at import time with
+# register_category(); do not mutate this list directly.
+_CATEGORY_NAMES = ['climate', 'soil', 'crop', 'management', 'animal']
 DIMENSIONLESS_UNITS = ('', '-', '1')
 
+
+def register_category(name):
+    """Register a new simulation category (domain namespace).
+
+    name : category identifier used as the prefix of variable keys
+           (e.g. 'equipment' -> 'equipment.power_kw') and as a top-level block
+           in the SharedState payload.
+    Raises ValueError if the name is not a non-empty string or already registered.
+    """
+    if not isinstance(name, str) or not name:
+        raise ValueError("category name must be a non-empty string")
+    if name in _CATEGORY_NAMES:
+        raise ValueError(f"Category '{name}' is already registered")
+    _CATEGORY_NAMES.append(name)
+
+
+def is_valid_category(name):
+    """True if ``name`` is a registered category."""
+    return name in _CATEGORY_NAMES
+
+
+def category_names():
+    """Registered category names, in registration order."""
+    return tuple(_CATEGORY_NAMES)
+
 _unit_registry = UnitRegistry()
+
+
+def format_error_list(header, errors):
+    """Format a list of error strings as a single multi-line message:
+    '<header> (<N> error(s)):' followed by one '  - <error>' line per entry.
+    """
+    bullet_list = '\n'.join(f'  - {e}' for e in errors)
+    return f"{header} ({len(errors)} error(s)):\n{bullet_list}"
+
+
+# ---------------------------------------------------------------------------
+# Unit conversion helper
+# ---------------------------------------------------------------------------
+
+def effective_unit(producer_unit, aggregation):
+    """Return the producer unit as seen by the consumer after ``aggregation``.
+
+    'integral' is the one built-in aggregation that changes the dimension: it
+    multiplies the producer's per-time rate by the producer period (seconds), so
+    the effective unit is ``producer_unit * second`` (e.g. 'W/m^2' integrated ->
+    '(W/m^2) * second' = 'J/m^2'). Every other aggregation preserves the
+    producer dimension. This is the single authority on that transform, shared by
+    workflow validation (registry) and the runtime scaling (orchestrator), so the
+    two never diverge.
+    """
+    if aggregation == 'integral':
+        return f"({producer_unit}) * second"
+    return producer_unit
+
+
+def unit_conversion_factor(from_unit, to_unit):
+    """Return the multiplicative factor converting a magnitude from ``from_unit``
+    to ``to_unit`` (``value_to = value_from * factor``).
+
+    Returns ``1.0`` when the units are identical or both dimensionless. Works on
+    scalars and numpy arrays at the call site (a plain multiplication).
+
+    Raises ``ValueError`` for **affine / offset** conversions (e.g. degC <-> K),
+    which cannot be expressed as a single multiplicative scaling and are out of
+    scope for now, and for dimensionally incompatible units. Dimensional
+    compatibility is checked upstream by ``validate_workflow``; this helper is
+    the authority on whether a *multiplicative* conversion exists.
+    """
+    if from_unit == to_unit:
+        return 1.0
+    if from_unit in DIMENSIONLESS_UNITS and to_unit in DIMENSIONLESS_UNITS:
+        return 1.0
+    try:
+        zero = _unit_registry.Quantity(0.0, from_unit).to(to_unit).magnitude
+        one  = _unit_registry.Quantity(1.0, from_unit).to(to_unit).magnitude
+    except OffsetUnitCalculusError as exc:
+        raise ValueError(f"offset unit cannot be used multiplicatively: {exc}")
+    except PintError as exc:
+        raise ValueError(str(exc))
+    offset = zero
+    scale  = one - zero
+    if abs(offset) > 1e-12:
+        raise ValueError(
+            f"conversion from '{from_unit}' to '{to_unit}' is affine "
+            f"(offset {offset}); only multiplicative scalings are supported"
+        )
+    return scale
 
 
 # ---------------------------------------------------------------------------
@@ -91,7 +183,7 @@ def build_shared_state(
     for name in categories:
         if not isinstance(name, str):
             raise TypeError("'categories' must contain only strings")
-        if name not in CATEGORY_NAMES:
+        if not is_valid_category(name):
             raise ValueError(f"Unknown category '{name}' in 'categories'")
         if name in seen:
             continue  # duplicates silently ignored
@@ -102,7 +194,7 @@ def build_shared_state(
     templates = {}
     if category_templates is not None:
         for key, value in category_templates.items():
-            if key not in CATEGORY_NAMES:
+            if not is_valid_category(key):
                 raise ValueError(f"Invalid category key '{key}' in 'category_templates'")
             if not isinstance(value, dict):
                 raise ValueError(f"'category_templates[{key!r}]' must be a dict")
@@ -130,7 +222,6 @@ def build_shared_state(
         # Use dict() to shallow-copy each section so mutations during simulation
         # do not propagate back into the caller's category_templates objects.
         payload[name] = {
-            'static':  dict(template.get('static',  {})),
             'state':   dict(template.get('state',   {})),
             'history': dict(template.get('history', {})),
             'units':   dict(template.get('units',   {})),
@@ -175,7 +266,7 @@ def validate_shared_state(shared_state, *, validate_units=False):
         time = {}
 
     # --- top-level keys must be known ---
-    allowed_keys = {'meta', 'time'} | set(CATEGORY_NAMES)
+    allowed_keys = {'meta', 'time'} | set(category_names())
     unknown_keys = set(shared_state.keys()) - allowed_keys
     if unknown_keys:
         errors.append(f"unknown top-level keys: {', '.join(sorted(unknown_keys))}")
@@ -193,9 +284,9 @@ def validate_shared_state(shared_state, *, validate_units=False):
     elif t0.tzinfo is None or t0.utcoffset() != timedelta(0):
         # elif: utcoffset() would fail if t0 is not a datetime
         errors.append("'time.t0' must be in UTC")
-    if not isinstance(time.get('t'), int) or time['t'] < 0:
+    if not isinstance(time.get('t'), Integral) or time['t'] < 0:
         errors.append("'time.t' must be a non-negative integer")
-    if not isinstance(time.get('dt_s'), int) or time['dt_s'] <= 0:
+    if not isinstance(time.get('dt_s'), Integral) or time['dt_s'] <= 0:
         errors.append("'time.dt_s' must be a positive integer")
 
     # --- grids ---
@@ -216,14 +307,9 @@ def validate_shared_state(shared_state, *, validate_units=False):
             errors.append("'meta.grids.soil' is required when soil category exists")
 
     # --- category blocks must be dicts ---
-    for cat in CATEGORY_NAMES:
+    for cat in category_names():
         if cat in shared_state and not isinstance(shared_state[cat], dict):
             errors.append(f"'shared_state.{cat}' must be a dict")
-
-    # --- crop lifecycle: start date is mandatory ---
-    if 'crop' in shared_state and isinstance(shared_state['crop'], dict):
-        if 'start' not in shared_state['crop'].get('state', {}):
-            errors.append("'crop.state.start' is required")
 
     # --- animal lifecycle: animals dict is mandatory ---
     if 'animal' in shared_state and isinstance(shared_state['animal'], dict):
@@ -233,7 +319,7 @@ def validate_shared_state(shared_state, *, validate_units=False):
     # --- optional unit validation via pint ---
     if validate_units:
         all_unit_scopes = [('meta.units', meta.get('units', {}))]
-        for name in CATEGORY_NAMES:
+        for name in category_names():
             if name in shared_state:
                 all_unit_scopes.append((f'{name}.units', shared_state[name].get('units', {})))
         for scope, units in all_unit_scopes:
@@ -243,8 +329,7 @@ def validate_shared_state(shared_state, *, validate_units=False):
                 errors.append(str(exc))
 
     if errors:
-        bullet_list = '\n'.join(f'  - {e}' for e in errors)
-        raise ValueError(f"SharedState validation failed ({len(errors)} error(s)):\n{bullet_list}")
+        raise ValueError(format_error_list("SharedState validation failed", errors))
 
 
 # ---------------------------------------------------------------------------
@@ -276,14 +361,14 @@ class SharedState:
 
     def set_time_s(self, t_s):
         """Set current simulation time in seconds (time.t)."""
-        if not isinstance(t_s, int) or t_s < 0:
+        if not isinstance(t_s, Integral) or t_s < 0:
             raise ValueError("'t_s' must be a non-negative integer")
         self._data['time']['t'] = t_s
 
     def get_state(self, category, key, default=None):
         """Read one value from shared_state[category]['state'][key]."""
-        if category not in CATEGORY_NAMES:
-            raise ValueError(f"'category' must be one of {CATEGORY_NAMES}")
+        if not is_valid_category(category):
+            raise ValueError(f"'category' must be one of {category_names()}")
         if not key:
             raise ValueError("'key' must be a non-empty string")
         block = self._data.get(category)
@@ -296,10 +381,10 @@ class SharedState:
 
         The category must already be present in the payload (i.e. declared via
         build_shared_state). Implicit creation is not allowed so that the
-        canonical structure (static/state/history/units) is always enforced.
+        canonical structure (state/history/units) is always enforced.
         """
-        if category not in CATEGORY_NAMES:
-            raise ValueError(f"'category' must be one of {CATEGORY_NAMES}")
+        if not is_valid_category(category):
+            raise ValueError(f"'category' must be one of {category_names()}")
         if not key:
             raise ValueError("'key' must be a non-empty string")
         if category not in self._data:

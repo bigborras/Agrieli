@@ -17,22 +17,21 @@ run(inputs) convention:
   The orchestrator validates the correspondence before writing to SharedState.
 """
 
-from pase.sharestate import CATEGORY_NAMES
+import re
+from numbers import Integral
+
+from pase.shared_state import is_valid_category, category_names, format_error_list
 
 
-VALID_FREQUENCIES = ('quarter_hourly', 'hourly', 'daily', 'weekly', 'monthly')
+_ID_RE = re.compile(r'^[A-Za-z][A-Za-z0-9_.-]*$')
 
-# Rank used to compare frequencies (lower = finer resolution)
-FREQUENCY_RANK = {
-    'quarter_hourly': 0,
-    'hourly':         1,
-    'daily':          2,
-    'weekly':         3,
-    'monthly':        4,
-}
-
-# Period in seconds for each frequency (monthly = 30 days, MVP convention)
-FREQUENCY_TO_SECONDS = {
+# Period in seconds for each registered frequency (monthly = 30 days, MVP
+# convention). This mapping is the single source of truth for frequencies: the
+# set of valid names is its keys, and the ordering ("rank") used to tell a finer
+# frequency from a coarser one is derived from the values — a shorter period is
+# finer. Integrators add a frequency at import time with register_frequency();
+# do not mutate this dict directly.
+_FREQUENCY_TO_SECONDS = {
     'quarter_hourly':   900,
     'hourly':          3600,
     'daily':          86400,
@@ -40,7 +39,48 @@ FREQUENCY_TO_SECONDS = {
     'monthly':      2592000,
 }
 
-VALID_SOURCES = ('sharestate', 'external', 'time')
+
+def register_frequency(name, period_s):
+    """Register a new execution frequency usable as ProcessSpec.frequency.
+
+    name     : frequency identifier (e.g. 'decadal').
+    period_s : period in seconds (positive integer). It also defines the
+               ordering: a shorter period is treated as a finer frequency.
+    Raises ValueError if the name is already registered or period_s is invalid.
+    """
+    if name in _FREQUENCY_TO_SECONDS:
+        raise ValueError(f"Frequency '{name}' is already registered")
+    if not isinstance(period_s, Integral) or period_s <= 0:
+        raise ValueError(
+            f"Frequency '{name}': period_s must be a positive integer, "
+            f"got {period_s!r}"
+        )
+    _FREQUENCY_TO_SECONDS[name] = int(period_s)
+
+
+def is_valid_frequency(name):
+    """True if ``name`` is a registered frequency."""
+    return name in _FREQUENCY_TO_SECONDS
+
+
+def valid_frequencies():
+    """Registered frequency names, ordered from finest to coarsest."""
+    return tuple(sorted(_FREQUENCY_TO_SECONDS, key=_FREQUENCY_TO_SECONDS.get))
+
+
+def frequency_period_s(name):
+    """Period in seconds for a registered frequency.
+
+    Raises ValueError (listing the valid names) if ``name`` is unknown.
+    """
+    try:
+        return _FREQUENCY_TO_SECONDS[name]
+    except KeyError:
+        raise ValueError(
+            f"Unknown frequency '{name}'. Valid values: {list(valid_frequencies())}"
+        ) from None
+
+VALID_SOURCES = ('shared_state', 'external', 'time')
 
 # 'scalar': a single numeric/string value (int, float, str, None, numpy scalar).
 # 'grid'  : a numpy ndarray spatially aligned on a named Mesh grid (e.g. 'crop', 'soil').
@@ -53,7 +93,7 @@ class IOField:
 
     key        : namespaced variable key, e.g. 'climate.radiation'.
     unit       : unit string, e.g. 'W/m^2' or '-' for dimensionless.
-    source     : 'sharestate' (default), 'external', or 'time'.
+    source     : 'shared_state' (default), 'external', or 'time'.
                  'external' bypasses dependency validation in the registry
                  (use for data injected from outside the workflow, e.g. weather).
                  'time' reads directly from SharedState['time'] (e.g. 'time.t',
@@ -66,10 +106,18 @@ class IOField:
                  'grid'   — a numpy ndarray aligned on the grid named by grid_key.
     grid_key   : required when kind='grid'; names the Mesh in meta.grids (e.g. 'crop').
                  Must be None when kind='scalar'.
+    alias      : optional input-only name under which the resolved value is exposed
+                 to run(). When set, run() reads inputs[alias] instead of
+                 inputs[key]. This lets one producer variable feed a process
+                 through several aggregations at once — declare the same key
+                 several times with distinct aggregations and aliases, e.g.
+                 ('climate.temperature_c', aggregation='mean', alias='climate.tmean')
+                 and (..., aggregation='max', alias='climate.tmax').
     """
 
-    def __init__(self, key, unit, source='sharestate', aggregation=None,
-                 kind='scalar', grid_key=None, optional=False, default=None):
+    def __init__(self, key, unit, source='shared_state', aggregation=None,
+                 kind='scalar', grid_key=None, optional=False, default=None,
+                 alias=None):
         if not isinstance(key, str) or '.' not in key or not key:
             raise ValueError(
                 f"'key' must be a namespaced string like 'category.variable', got '{key}'"
@@ -86,6 +134,15 @@ class IOField:
             raise ValueError("'grid_key' is required when kind='grid'")
         if kind == 'scalar' and grid_key is not None:
             raise ValueError("'grid_key' must be None when kind='scalar'")
+        if alias is not None and (not isinstance(alias, str) or not alias):
+            raise ValueError("'alias' must be a non-empty string or None")
+        # source='time' requires a key starting with 'time.'
+        if source == 'time' and not key.startswith('time.'):
+            raise ValueError("source='time' requires key starting with 'time.'")
+        # Note: 'optional' and 'aggregation' may be combined. When no producer
+        # exists, the orchestrator uses 'default'; when a producer exists, the
+        # input is aggregated normally (e.g. an optional hourly irrigation summed
+        # to a daily consumer).
 
         self.key = key
         self.unit = unit
@@ -95,13 +152,15 @@ class IOField:
         self.grid_key = grid_key
         self.optional = optional  # if True, no producer is required; falls back to default
         self.default = default    # value used when optional and no producer is present
+        self.alias = alias        # input-only: name exposed to run()
 
 
 class ProcessSpec:
     """Executable contract of a process.
 
     process_id: unique identifier (stored as self.id).
-    frequency : execution frequency, one of VALID_FREQUENCIES.
+    frequency : execution frequency, one of the registered frequencies
+                (see valid_frequencies() / register_frequency()).
     inputs    : list of IOField — variables the process reads from SharedState.
     outputs   : list of IOField — variables the process writes to SharedState.
                 Each output key must start with a canonical category prefix
@@ -116,12 +175,31 @@ class ProcessSpec:
 
         if not isinstance(process_id, str) or not process_id:
             errors.append("'process_id' must be a non-empty string")
+        elif not _ID_RE.match(process_id):
+            errors.append("'process_id' must match [A-Za-z][A-Za-z0-9_.-]*")
 
-        if frequency not in VALID_FREQUENCIES:
-            errors.append(f"'frequency' must be one of {VALID_FREQUENCIES}, got '{frequency}'")
+        if not is_valid_frequency(frequency):
+            errors.append(
+                f"'frequency' must be one of {valid_frequencies()}, got '{frequency}'"
+            )
 
         if not isinstance(inputs, list) or any(not isinstance(f, IOField) for f in inputs):
             errors.append("'inputs' must be a list of IOField instances")
+        else:
+            # No duplicate effective input identifiers. The identifier is the
+            # alias when set, otherwise the key. Two fields may therefore share a
+            # key only if they disambiguate via distinct aliases (one producer
+            # variable consumed through several aggregations).
+            seen_inputs = set()
+            for f in inputs:
+                ident = f.alias or f.key
+                if ident in seen_inputs:
+                    errors.append(
+                        f"Duplicate input identifier '{ident}' in process "
+                        f"'{process_id}' — use a distinct 'alias' when reading the "
+                        f"same key several times"
+                    )
+                seen_inputs.add(ident)
 
         if not isinstance(outputs, list) or not outputs:
             errors.append("'outputs' must be a non-empty list of IOField instances")
@@ -131,11 +209,16 @@ class ProcessSpec:
             # output keys must be namespaced under a canonical category
             for field in outputs:
                 prefix = field.key.split('.')[0]
-                if prefix not in CATEGORY_NAMES:
+                if not is_valid_category(prefix):
                     errors.append(
                         f"Output key '{field.key}' must start with a canonical category "
-                        f"({', '.join(CATEGORY_NAMES)})"
+                        f"({', '.join(category_names())})"
                     )
+                # V3: outputs must not declare aggregation or alias (input-only)
+                if field.aggregation is not None:
+                    errors.append(f"Output '{field.key}' must not declare 'aggregation'")
+                if field.alias is not None:
+                    errors.append(f"Output '{field.key}' must not declare 'alias'")
             # no duplicate output keys within one process
             output_keys = [f.key for f in outputs]
             if len(output_keys) != len(set(output_keys)):
@@ -153,9 +236,12 @@ class ProcessSpec:
             elif any(not isinstance(r, str) or not r for r in requires):
                 errors.append("'requires' must contain only non-empty strings")
 
+        # V1: metadata must be dict or None
+        if metadata is not None and not isinstance(metadata, dict):
+            errors.append("'metadata' must be a dict or None")
+
         if errors:
-            bullet_list = '\n'.join(f'  - {e}' for e in errors)
-            raise ValueError(f"Invalid ProcessSpec ({len(errors)} error(s)):\n{bullet_list}")
+            raise ValueError(format_error_list("Invalid ProcessSpec", errors))
 
         self.id          = process_id
         self.frequency   = frequency

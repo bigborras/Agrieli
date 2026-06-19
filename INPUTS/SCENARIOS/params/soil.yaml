@@ -1,0 +1,11 @@
+# Paramètres des modèles de sol — REGROUPEMENT : deux modèles dans un seul fichier.
+
+soil.water_balance:               # SoilWaterBalanceModel(capacity_mm, et_coeff, drainage_coeff, initial_mm)
+  capacity_mm: 150.0
+  et_coeff: 0.04                  # fraction du stock d'eau perdue par ET/jour (ni Kc cultural, ni ETP)
+  drainage_coeff: 0.05
+  initial_mm: 80.0                # source unique de l'eau initiale du sol (mm)
+
+soil.nitrogen:                    # SoilNitrogenModel(uptake_coeff, initial_kg_ha)
+  uptake_coeff: 0.04
+  initial_kg_ha: 25.0             # source unique de l'azote minéral initial (kg N/ha)

@@ -3,6 +3,7 @@ List of dependancies and their own license :
 - matplotlib	License: PSF (Copyright (c) 2012- Matplotlib Development Team; All Rights Reserved)                                        https://pypi.org/project/matplotlib/
 - numpy	Licence: BSD (Copyright (c) 2005-2023, NumPy Developers)	                                                              https://pypi.org/project/numpy/	
 - pandas	License: BSD (BSD 3-Clause License Copyright (c) 2008-2011, AQR Capital Management, LLC, Lambda Foundry, Inc. and...)	https://pypi.org/project/pandas/
+- pint	License: BSD-3-Clause (Copyright (c) 2012 by Hernan E. Grecco and contributors. All rights reserved.)	https://pypi.org/project/Pint/
 - pvlib	License: BSD-3-Clause (Copyright (c) 2023 pvlib python Contributors,
                                       Copyright (c) 2014 PVLIB python Development Team, 
                                       Copyright (c) 2013 Sandia National Laboratories)	                                              https://pypi.org/project/pvlib/

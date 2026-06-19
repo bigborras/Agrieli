@@ -16,8 +16,11 @@ import warnings
 
 from pint.errors import PintError
 
-from pase.processes.spec import ProcessSpec, FREQUENCY_RANK
-from pase.sharestate import DIMENSIONLESS_UNITS, _unit_registry
+from pase.processes.spec import ProcessSpec, frequency_period_s
+from pase.orchestration.aggregations import CUMULATIVE_AGGREGATIONS
+from pase.shared_state import (DIMENSIONLESS_UNITS, _unit_registry,
+                               format_error_list, unit_conversion_factor,
+                               effective_unit)
 
 
 class ProcessRegistry:
@@ -78,7 +81,11 @@ class ProcessRegistry:
                 errors.append(f"Duplicate process id '{p.id}'")
             seen_ids.add(p.id)
 
-        # --- calibration / scientific-validity constraints ---
+        # --- explicit ordering dependencies (ProcessSpec.requires) ---
+        # 'requires' lists process ids that must run before this one (used for
+        # scientific-validity ordering beyond pure data dependencies). Each target
+        # must exist in the workflow; the ordering itself is enforced in the
+        # topological sort below. An empty 'requires' imposes no constraint.
         for p in processes:
             for target_id in p.requires:
                 if target_id not in seen_ids:
@@ -131,10 +138,10 @@ class ProcessRegistry:
                 producer = next(q for q in processes if q.id == producer_id)
                 producer_output = next(f for f in producer.outputs if f.key == inp.key)
 
-                # frequency compatibility
-                prod_rank = FREQUENCY_RANK[producer.frequency]
-                cons_rank = FREQUENCY_RANK[p.frequency]
-                if prod_rank < cons_rank:
+                # frequency compatibility (finer = shorter period)
+                prod_s = frequency_period_s(producer.frequency)
+                cons_s = frequency_period_s(p.frequency)
+                if prod_s < cons_s:
                     # producer finer than consumer: aggregation required on the input
                     if not inp.aggregation:
                         errors.append(
@@ -142,7 +149,40 @@ class ProcessRegistry:
                             f"'{producer.frequency}' but consumed at '{p.frequency}' "
                             f"— 'aggregation' is required on the input field"
                         )
-                elif prod_rank > cons_rank and inp.aggregation:
+                    else:
+                        # The aggregation window is window = consumer_period //
+                        # producer_period (integer). If the consumer period is not an
+                        # integer multiple of the producer period, the window is
+                        # truncated, dropping the fractional tail every window. The
+                        # only built-in pair affected is weekly -> monthly (30 d =
+                        # 4.28 weeks -> window 4). For *cumulative* aggregations
+                        # (sum/integral) this is a silent magnitude under-count -> hard
+                        # error. For *intensive* ones (mean/last/max/min) the window is
+                        # merely slightly short -> the value stays approximately right,
+                        # so warn instead of blocking.
+                        if cons_s % prod_s != 0:
+                            detail = (
+                                f"input '{inp.key}' aggregates a '{producer.frequency}' "
+                                f"producer into a '{p.frequency}' consumer, but "
+                                f"'{p.frequency}' ({cons_s}s) is not an integer multiple "
+                                f"of '{producer.frequency}' ({prod_s}s) — the aggregation "
+                                f"window is truncated to {cons_s // prod_s}"
+                            )
+                            if inp.aggregation in CUMULATIVE_AGGREGATIONS:
+                                errors.append(
+                                    f"Process '{p.id}': {detail}, which silently "
+                                    f"under-counts a cumulative aggregation "
+                                    f"('{inp.aggregation}'). Use divisible frequencies."
+                                )
+                            else:
+                                warnings.warn(
+                                    f"Process '{p.id}': {detail}; '{inp.aggregation}' is "
+                                    f"intensive so the value stays approximate, but the "
+                                    f"window does not cover the full consumer period.",
+                                    UserWarning,
+                                    stacklevel=2,
+                                )
+                elif prod_s > cons_s and inp.aggregation:
                     # consumer finer than producer: aggregation makes no sense here.
                     # The consumer reads the last state value; declaring aggregation
                     # would cause window = consumer_period // producer_period = 0,
@@ -157,12 +197,35 @@ class ProcessRegistry:
                 # prod_rank > cons_rank without aggregation: consumer finer than
                 # producer is allowed; reads the last state value at each tick.
 
-                # unit compatibility
-                if not _units_compatible(producer_output.unit, inp.unit):
+                # unit compatibility. effective_unit() applies the aggregation's
+                # dimensional transform ('integral' multiplies the producer's
+                # per-time rate by the producer period: W/m^2 -> J/m^2); it is
+                # the single authority shared with the orchestrator's runtime
+                # scaling so the two never diverge.
+                effective_producer_unit = effective_unit(
+                    producer_output.unit, inp.aggregation
+                )
+                integrated = " (integrated over time)" if inp.aggregation == 'integral' else ""
+                if not _units_compatible(effective_producer_unit, inp.unit):
                     errors.append(
                         f"Process '{p.id}': input '{inp.key}' expects unit '{inp.unit}' "
-                        f"but producer '{producer_id}' declares '{producer_output.unit}'"
+                        f"but producer '{producer_id}' declares "
+                        f"'{producer_output.unit}'{integrated}"
                     )
+                elif effective_producer_unit != inp.unit:
+                    # Dimensionally compatible but different units: a multiplicative
+                    # scaling is applied at runtime. Reject conversions that are not a
+                    # simple scaling (affine/offset units like degC<->K are out of
+                    # scope for now — see unit_conversion_factor).
+                    try:
+                        unit_conversion_factor(effective_producer_unit, inp.unit)
+                    except ValueError as exc:
+                        errors.append(
+                            f"Process '{p.id}': input '{inp.key}' needs converting "
+                            f"producer unit '{producer_output.unit}'{integrated} to "
+                            f"'{inp.unit}', which is not a simple multiplicative "
+                            f"scaling ({exc})"
+                        )
 
                 # kind consistency
                 if producer_output.kind != inp.kind:
@@ -183,14 +246,11 @@ class ProcessRegistry:
                 errors.append(f"Required output '{key}' is not produced by any process")
 
         if errors:
-            bullet_list = '\n'.join(f'  - {e}' for e in errors)
-            raise ValueError(
-                f"Workflow validation failed ({len(errors)} error(s)):\n{bullet_list}"
-            )
+            raise ValueError(format_error_list("Workflow validation failed", errors))
 
         # --- topological sort (also detects cycles) ---
         # edges[id] = set of process ids that must run before id
-        freq_rank = {p.id: FREQUENCY_RANK[p.frequency] for p in processes}
+        freq_period = {p.id: frequency_period_s(p.frequency) for p in processes}
         edges = {p.id: set() for p in processes}
         for p in processes:
             for inp in p.inputs:
@@ -207,14 +267,25 @@ class ProcessRegistry:
                 # so there is no same-tick ordering constraint.  Excluding this
                 # edge prevents spurious cycle detection between models that are
                 # legitimately coupled across different timescales.
-                if inp.aggregation and freq_rank[producer_id] < freq_rank[p.id]:
+                if inp.aggregation and freq_period[producer_id] < freq_period[p.id]:
                     continue
                 edges[p.id].add(producer_id)
+
+        # Explicit ordering constraints declared via ProcessSpec.requires:
+        # a process listing another in 'requires' must run after it. An empty
+        # 'requires' imposes no constraint (the model is compatible with any
+        # ordering). Targets were checked for existence above; a cycle introduced
+        # here is reported by the topological sort below.
+        for p in processes:
+            for target_id in p.requires:
+                if target_id == p.id:  # a self-requirement is meaningless
+                    continue
+                edges[p.id].add(target_id)
 
         try:
             sorted_ids = _topological_sort(list(edges.keys()), edges)
         except ValueError as exc:
-            raise ValueError(f"Workflow validation failed (1 error(s)):\n  - {exc}") from exc
+            raise ValueError(format_error_list("Workflow validation failed", [str(exc)])) from exc
 
         id_to_spec = {p.id: p for p in processes}
         return [id_to_spec[pid] for pid in sorted_ids]

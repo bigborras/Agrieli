@@ -1,0 +1,28 @@
+# Paramètres des modèles de gestion — REGROUPEMENT : trois modèles dans un seul
+# fichier. Chaque modèle lit sa propre clé process_id ; le scénario les route tous
+# vers ce fichier.
+
+management.events:                # ManagementEventsModel(irrigation_mm, fertilizer_kg_ha)
+  irrigation_mm: 5.0              # mm/jour
+  fertilizer_kg_ha: 2.0          # kg N/ha/jour
+
+management.rotation:              # RotationManagementModel(rotation_schedule)
+  rotation_schedule:
+    - start_day: 0                # Culture 1 : blé (J0–J45)
+      rue: 1.5                    # g biomasse / MJ rayonnement
+      specific_lai: 0.02          # m² feuille / g biomasse
+      optimal_water_mm: 80.0      # seuil zéro-stress hydrique (mm)
+      optimal_n_kg_ha: 20.0       # seuil zéro-stress azoté (kg N/ha)
+      initial_biomass_kg_m2: 0.0  # biomasse de départ de la culture (kg/m²)
+    - start_day: 45               # Culture 2 : légumineuse (J45–J90)
+      rue: 1.2
+      specific_lai: 0.018
+      optimal_water_mm: 60.0
+      optimal_n_kg_ha: 15.0
+      initial_biomass_kg_m2: 0.0
+
+management.grazing:               # GrazingManagementModel(grazing_schedule)
+  grazing_schedule:
+    - start_day: 30               # Entrée au J30
+      stop_day: 60                # Départ au J60
+      n_heads: 10

@@ -46,7 +46,7 @@ class BaseProcessModel(ABC):
 
     Class attributes to define in subclasses:
         process_id : str  — unique process identifier.
-        frequency  : str  — execution frequency (see VALID_FREQUENCIES).
+        frequency  : str  — execution frequency (see valid_frequencies()).
 
     Methods to implement:
         inputs()          — return list[IOField] of declared inputs.

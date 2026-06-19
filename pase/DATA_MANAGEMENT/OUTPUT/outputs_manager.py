@@ -184,6 +184,35 @@ class OutputsManager:
     # ---------------------------------------------------------------------
     # Variant setup (hash must be computed before creating dirs)
     # ---------------------------------------------------------------------
+    def setup_variant_from_inputs(self, inputs: dict,
+                                  variant: Optional[str] = None) -> Path:
+        """Open (reuse or create) a variant directory from an arbitrary inputs dict.
+
+        Domain-agnostic core shared by setup_variant: compute the input hash,
+        pick the variant (reuse on identical hash, else a new variant_XX),
+        create the subdirectories and update the registry. Writes no
+        domain-specific metadata. Returns the variant root path.
+
+        Callers that have no domain inputs (e.g. the modular pipeline exporter)
+        use this directly; setup_variant builds its PV/crop inputs dict and
+        delegates here before writing its own metadata.
+        """
+        input_hash = self._hash_inputs(inputs)
+
+        chosen_variant = self._find_or_create_variant_name(input_hash, variant)
+        self.variant = chosen_variant
+        self.variant_root = self.project_root / chosen_variant
+
+        for sub in self.SUBDIRS.values():
+            (self.variant_root / sub).mkdir(parents=True, exist_ok=True)
+
+        hash_file = self.variant_root / self.SUBDIRS["inputs"] / "input_hash.txt"
+        hash_file.write_text(input_hash)
+
+        self._update_registry(chosen_variant, input_hash)
+
+        return self.variant_root
+
     def setup_variant(self,
                       loc: dict,
                       av: dict,
@@ -201,34 +230,21 @@ class OutputsManager:
         # 0) Parse the source to get only the file name
         source_file = Path(source).parts[-1]
 
-        # 1) Compute hash early, before any disk modifications.
+        # 1) Build the domain inputs dict and open the variant (generic core).
         crop_model_inputs = parse_crop_model_inputs(crop_config)
         git_hash = get_git_revision_hash()
         inputs = {**loc, **av, **pv_module, **structure, **crop_config,
                   **crop_model_inputs,
                   'source': source_file, 'git commit': git_hash}
-        input_hash = self._hash_inputs(inputs)
+        self.setup_variant_from_inputs(inputs, variant)
 
-        # 2) Determine variant name based on hash existence.
-        chosen_variant = self._find_or_create_variant_name(input_hash, variant)
-        self.variant = chosen_variant
-        self.variant_root = self.project_root / chosen_variant
-
-        # 3) Only create directories if they do not already exist.
-        for sub in self.SUBDIRS.values():
-            (self.variant_root / sub).mkdir(parents=True, exist_ok=True)
-
-        # 4) Write input hash (ensures reproducibility)
-        hash_file = self.variant_root / self.SUBDIRS["inputs"] / "input_hash.txt"
-        hash_file.write_text(input_hash)
-
-        # 5) Save simulation metadata
+        # 2) Save simulation metadata
         metadata_file = self.variant_root / self.SUBDIRS["inputs"] / "simulation_metadata.yaml"
         save_simulation_metadata(loc=loc, av=av, pv_module=pv_module,
                                  structure=structure, crop_config=crop_config,
                                  source=source_file, output_path=metadata_file)
 
-        # 6) If not the first variant: compute diff vs previous
+        # 3) If not the first variant: compute diff vs previous
         # Identify previous variant
         if self.variant.startswith("variant_"):
             try:
@@ -255,9 +271,6 @@ class OutputsManager:
                     if changes:
                         diff_path = self.variant_root / self.SUBDIRS["inputs"] / "diff.yaml"
                         diff_path.write_text(yaml.dump(changes, allow_unicode=True))
-
-        # update registry
-        self._update_registry(chosen_variant, input_hash)
 
         return self.variant_root
 

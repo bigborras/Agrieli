@@ -32,9 +32,13 @@ External inputs (source='external' or key in external_inputs) are read
 directly from state; no aggregation is attempted.
 """
 
-import numpy as np
+import warnings
 
-from pase.sharestate import SharedState, validate_shared_state
+import numpy as np
+from numbers import Integral
+
+from pase.shared_state import (SharedState, validate_shared_state,
+                               unit_conversion_factor, effective_unit)
 from pase.orchestration.aggregations import AggregationRegistry
 from pase.orchestration.scheduler import WorkflowScheduler, frequency_to_seconds
 
@@ -44,7 +48,8 @@ class Orchestrator:
 
     registry      : ProcessRegistry used to validate the workflow.
     agg_registry  : AggregationRegistry; defaults to a new instance with
-                    built-in functions ('last', 'mean', 'sum').
+                    built-in functions ('last', 'mean', 'sum', 'max', 'min',
+                    'integral').
     """
 
     def __init__(self, registry, agg_registry=None):
@@ -75,7 +80,7 @@ class Orchestrator:
         validate_units : if True (and validate=True), also validate unit strings.
         """
 
-        if not isinstance(duration_s, int) or duration_s <= 0:
+        if not isinstance(duration_s, Integral) or duration_s <= 0:
             raise ValueError("'duration_s' must be a positive integer")
 
         data = shared_state.raw()
@@ -104,6 +109,11 @@ class Orchestrator:
 
         # 4. Build scheduler.
         base_dt_s = data['time']['dt_s']
+        if duration_s % base_dt_s != 0:
+            raise ValueError(
+                f"'duration_s' ({duration_s}) must be a multiple of base "
+                f"'dt_s' ({base_dt_s})"
+            )
         scheduler = WorkflowScheduler(
             sorted_processes, base_dt_s, explicit_order=explicit_order
         )
@@ -113,23 +123,55 @@ class Orchestrator:
         output_index   = {f.key: p for p in sorted_processes for f in p.outputs}
         ext_inputs_set = set(external_inputs or [])
 
-        # 4. Execute plan.
+        # Pre-run check: a grid input must declare the same grid_key as its
+        # producer's matching output. A mismatch would let element-wise spatial
+        # operations silently mix cells from geographically distinct surfaces
+        # (the producer-side shape check at write time cannot catch it, since the
+        # array is validated against the producer's own grid_key).
+        self._validate_grid_keys(sorted_processes, output_index, ext_inputs_set)
+
+        scale_index    = self._build_scale_index(
+            sorted_processes, output_index, ext_inputs_set
+        )
+
+        # 5. Execute plan.
         t_start_s = shared_state.get_time_s()
         t_stop_s  = t_start_s + duration_s
         plan      = scheduler.build_plan(t_start_s, t_stop_s)
 
         prev_t = None
+        history_lengths = {}
         for t_s, process_id in plan:
             if t_s != prev_t:
                 shared_state.set_time_s(t_s)
                 prev_t = t_s
+                # Snapshot the length of every history list at the start of the
+                # tick. Aggregation windows are anchored to this snapshot so they
+                # do not depend on whether a co-tick producer has already appended
+                # its value (deterministic, tick-aligned windows).
+                history_lengths = {
+                    cat: {var: len(vals) for var, vals in block['history'].items()}
+                    for cat, block in data.items()
+                    if isinstance(block, dict) and 'history' in block
+                }
 
             spec   = id_to_spec[process_id]
             inputs = self._resolve_inputs(
-                spec, data, scheduler, output_index, ext_inputs_set
+                spec, data, history_lengths, output_index, ext_inputs_set, scale_index
             )
 
-            outputs = spec.run(inputs)
+            try:
+                outputs = spec.run(inputs)
+            except Exception as exc:
+                # Always raise a plain RuntimeError so the chaining works for any
+                # original exception type: re-instantiating type(exc) with a
+                # single string would itself fail for exceptions whose __init__
+                # does not accept one message argument, masking the real error.
+                # The original exception remains available via __cause__ (from exc).
+                raise RuntimeError(
+                    f"Process '{process_id}' failed at t={t_s}s: "
+                    f"{type(exc).__name__}: {exc}"
+                ) from exc
 
             if not isinstance(outputs, dict):
                 raise ValueError(
@@ -154,7 +196,7 @@ class Orchestrator:
 
             self._apply_outputs(spec, outputs, data)
 
-        # 5. Advance time to end of simulation window.
+        # 6. Advance time to end of simulation window.
         shared_state.set_time_s(t_stop_s)
 
         return data
@@ -163,71 +205,191 @@ class Orchestrator:
     # Internal helpers
     # -----------------------------------------------------------------------
 
-    def _resolve_inputs(self, spec, data, scheduler, output_index, ext_inputs_set):
+    def _read_state(self, data, category, variable):
+        """Read the current state value of ``category.variable`` (None if absent)."""
+        return data.get(category, {}).get('state', {}).get(variable)
+
+    def _aggregate_window(self, history, history_lengths, category, variable, window):
+        """Return the slice of producer values for one consumer window.
+
+        Anchored on the ``history_lengths`` snapshot taken at the start of the tick,
+        so it is independent of intra-tick execution order (a co-tick producer
+        append does not slide the boundary). Note: ``history[-0:]`` would silently
+        return the *whole* history, hence the explicit first-tick branch.
+        """
+        snap = history_lengths.get(category, {}).get(variable, len(history))
+        if snap >= window:
+            return history[snap - window:snap]
+        if snap > 0:
+            return history[:snap]
+        # First tick: nothing existed before it; use the value(s) produced so far
+        # to avoid an empty window.
+        return history[-window:] if len(history) >= window else history
+
+    def _resolve_aggregated(self, spec, inp, data, history_lengths, output_index,
+                            category, variable):
+        """Resolve one aggregated input to a single value (see _resolve_inputs)."""
+        history = (
+            data.get(category, {})
+                .get('history', {})
+                .get(variable, [])
+        )
+        if not history:
+            # No history yet: fall back to current state.
+            return self._read_state(data, category, variable)
+
+        producer = output_index.get(inp.key)
+        if not producer:
+            # No declared producer but history exists: aggregate all of it.
+            return self._agg_registry.apply(inp.aggregation, history)
+
+        consumer_period = frequency_to_seconds(spec.frequency)
+        producer_period = frequency_to_seconds(producer.frequency)
+        window          = consumer_period // producer_period
+        if window == 0:
+            # Consumer finer than producer: rejected by validate_workflow, so
+            # unreachable through the public API. Stay defensive — read the current
+            # state value rather than aggregating a misaligned window.
+            return self._read_state(data, category, variable)
+
+        recent = self._aggregate_window(
+            history, history_lengths, category, variable, window
+        )
+        # Incomplete first window: cumulative aggregations (sum/integral) only see
+        # part of the window. This happens at the start of the run and is expected;
+        # warn rather than silently returning a partial total.
+        if len(recent) < window and self._agg_registry.is_cumulative(inp.aggregation):
+            warnings.warn(
+                f"Process '{spec.id}': first-tick window for "
+                f"'{inp.key}' contains {len(recent)}/{window} "
+                f"producer values (normal at simulation start).",
+                UserWarning,
+                stacklevel=2,
+            )
+        return self._agg_registry.apply(
+            inp.aggregation, recent, period_s=producer_period
+        )
+
+    def _validate_grid_keys(self, processes, output_index, ext_inputs_set):
+        """Raise if any grid input declares a grid_key different from its producer.
+
+        Only producer-fed grid inputs are checked: external inputs (key in
+        ext_inputs_set or source='external') carry no producer to compare against.
+        Equality is required even when both grids hold the same number of cells,
+        because identical cell counts on distinct surfaces still corrupt
+        element-wise spatial computations.
+        """
+        for p in processes:
+            for inp in p.inputs:
+                if inp.kind != 'grid':
+                    continue
+                if inp.source == 'external' or inp.key in ext_inputs_set:
+                    continue
+                producer = output_index.get(inp.key)
+                if producer is None:
+                    continue
+                prod_out = next(
+                    (f for f in producer.outputs
+                     if f.key == inp.key and f.kind == 'grid'),
+                    None,
+                )
+                if prod_out is not None and prod_out.grid_key != inp.grid_key:
+                    raise ValueError(
+                        f"Process '{p.id}' declares input '{inp.key}' with "
+                        f"grid_key='{inp.grid_key}', but its producer "
+                        f"'{producer.id}' declares that output with "
+                        f"grid_key='{prod_out.grid_key}'. Grid keys must match "
+                        f"so spatial inputs are not mismapped across grids."
+                    )
+
+    def _build_scale_index(self, processes, output_index, ext_inputs_set):
+        """Precompute multiplicative unit-conversion factors per consumer input.
+
+        Returns ``{(consumer_id, target_name): factor}`` for producer->consumer
+        edges whose units differ by a non-unit multiplicative scaling (e.g. a
+        producer in kg/m^2 feeding a consumer declaring g/m^2 -> factor 1000).
+        Computed once per run. Affine conversions are already rejected by
+        validate_workflow, so this only sees pure scalings.
+        """
+        scale_index = {}
+        for p in processes:
+            for inp in p.inputs:
+                if inp.source in ('external', 'time') or inp.key in ext_inputs_set:
+                    continue
+                producer = output_index.get(inp.key)
+                if producer is None or producer is p:
+                    continue
+                prod_out = next((f for f in producer.outputs if f.key == inp.key), None)
+                if prod_out is None:
+                    continue
+                eff = effective_unit(prod_out.unit, inp.aggregation)
+                if eff == inp.unit:
+                    continue
+                try:
+                    factor = unit_conversion_factor(eff, inp.unit)
+                except ValueError:
+                    # Already reported by validate_workflow; stay defensive.
+                    continue
+                if factor != 1.0:
+                    scale_index[(p.id, inp.alias or inp.key)] = factor
+        return scale_index
+
+    @staticmethod
+    def _apply_scale(value, factor):
+        """Apply a multiplicative unit-conversion factor, leaving non-numeric
+        values (None, strings) untouched. Works on scalars and numpy arrays."""
+        if value is None or isinstance(value, str):
+            return value
+        return value * factor
+
+    def _resolve_inputs(self, spec, data, history_lengths, output_index, ext_inputs_set,
+                        scale_index):
         """Build the inputs dict for one process execution.
 
-        For inputs with aggregation: read from history and aggregate the last
-        N values where N = consumer_period / producer_period (window alignment).
-        For all other inputs: read current state value.
+        For inputs with aggregation: read from history and aggregate one consumer
+        window of producer values (N = consumer_period / producer_period), anchored
+        on the ``history_lengths`` snapshot so the window is independent of
+        intra-tick execution order. Period-aware aggregations (e.g. 'integral')
+        additionally receive the producer period in seconds. For all other inputs:
+        read current state value.
+
+        An IOField may declare an ``alias``: the resolved value is then stored in
+        the inputs dict under the alias instead of the raw key. This lets a single
+        producer variable feed a process through several aggregations at once
+        (e.g. temperature mean/max/min).
         """
         inputs = {}
 
         for inp in spec.inputs:
+            target = inp.alias or inp.key
+
             # source='time': read directly from SharedState['time'] — no producer needed.
             if inp.source == 'time':
                 _, var = inp.key.split('.', 1)
-                inputs[inp.key] = data['time'].get(var)
+                inputs[target] = data['time'].get(var)
                 continue
 
             category, variable = inp.key.split('.', 1)
 
             # Optional input with no producer: skip resolution and use default value.
             if inp.optional and inp.key not in output_index and inp.key not in ext_inputs_set:
-                inputs[inp.key] = inp.default
+                inputs[target] = inp.default
                 continue
 
             if inp.aggregation and inp.key not in ext_inputs_set and inp.source != 'external':
-                # Aggregate from history using the last consumer-window of values.
-                history = (
-                    data.get(category, {})
-                        .get('history', {})
-                        .get(variable, [])
+                value = self._resolve_aggregated(
+                    spec, inp, data, history_lengths, output_index, category, variable
                 )
-                if history:
-                    producer = output_index.get(inp.key)
-                    if producer:
-                        consumer_period  = frequency_to_seconds(spec.frequency)
-                        producer_period  = frequency_to_seconds(producer.frequency)
-                        window           = consumer_period // producer_period
-                        if window == 0:
-                            # Consumer finer than producer: aggregation is a
-                            # configuration error caught at validation time.
-                            # Fall back to current state to fail safely at runtime.
-                            value = (
-                                data.get(category, {})
-                                    .get('state', {})
-                                    .get(variable)
-                            )
-                            continue
-                        recent = history[-window:] if len(history) >= window else history
-                    else:
-                        recent = history
-                    value = self._agg_registry.apply(inp.aggregation, recent)
-                else:
-                    # No history yet: fall back to current state.
-                    value = (
-                        data.get(category, {})
-                            .get('state', {})
-                            .get(variable)
-                    )
             else:
-                value = (
-                    data.get(category, {})
-                        .get('state', {})
-                        .get(variable)
-                )
+                value = self._read_state(data, category, variable)
 
-            inputs[inp.key] = value
+            # Convert the producer value into the consumer's declared unit when
+            # they differ by a multiplicative scaling (precomputed once per run).
+            factor = scale_index.get((spec.id, target))
+            if factor is not None:
+                value = self._apply_scale(value, factor)
+
+            inputs[target] = value
 
         return inputs
 
@@ -236,6 +398,15 @@ class Orchestrator:
         for field in spec.outputs:
             value    = outputs[field.key]
             category, variable = field.key.split('.', 1)
+
+            # A non-optional output must produce a value. Rejecting None here
+            # surfaces the error at the producer, instead of letting it flow into
+            # state/history and trip an aggregation many ticks later.
+            if value is None and not field.optional:
+                raise ValueError(
+                    f"Process '{spec.id}': output '{field.key}' returned None — "
+                    f"a non-optional output must produce a value"
+                )
 
             # Runtime kind validation.
             if field.kind == 'grid' and not isinstance(value, np.ndarray):
@@ -247,6 +418,15 @@ class Orchestrator:
                 raise ValueError(
                     f"Process '{spec.id}': output '{field.key}' declared kind='scalar' "
                     f"but returned a numpy array with ndim={value.ndim}"
+                )
+            # Grid outputs must be at least 1-dimensional (a 0-d array is almost
+            # always a bug: e.g. a scalar accidentally wrapped, or a reduction
+            # that collapsed the cell axis). Catch it explicitly instead of
+            # letting it surface as an obscure shape error later.
+            if field.kind == 'grid' and isinstance(value, np.ndarray) and value.ndim == 0:
+                raise ValueError(
+                    f"Process '{spec.id}': output '{field.key}' declared "
+                    f"kind='grid' but returned a 0-dimensional array"
                 )
             # Grid shape validation: check cell count matches the declared mesh.
             if field.kind == 'grid' and isinstance(value, np.ndarray):
@@ -271,12 +451,23 @@ class Orchestrator:
                     f"Process '{spec.id}': output '{field.key}' targets undeclared "
                     f"category '{category}'. Add '{category}' to simulation.categories."
                 )
-            data[category].setdefault('state', {})[variable] = value
+            # Grid outputs: store independent copies in state and history. A
+            # producer may return a view sharing memory with upstream data (e.g.
+            # an irradiance lookup); a downstream in-place mutation must not be
+            # able to corrupt that source, the current state, or the history
+            # record. Scalars are immutable, so no copy is needed.
+            if isinstance(value, np.ndarray):
+                state_value   = value.copy()
+                history_value = value.copy()
+            else:
+                state_value = history_value = value
+
+            data[category].setdefault('state', {})[variable] = state_value
 
             # Append to history (list of values in production order).
             (
                 data[category]
                     .setdefault('history', {})
                     .setdefault(variable, [])
-                    .append(value)
+                    .append(history_value)
             )
