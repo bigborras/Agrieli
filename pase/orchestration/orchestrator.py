@@ -25,14 +25,27 @@ Input resolution for aggregated inputs:
   When an IOField declares an aggregation, the orchestrator reads from the
   category's history and keeps only the last (consumer_period / producer_period)
   values before aggregating. This window matches one consumer period exactly.
-  If history is shorter than expected (e.g. first run), all available values
-  are used.
+
+Warm-up of cumulative aggregations (sum/integral):
+  A cumulative aggregation under-counts on an incomplete window, which happens at
+  the start of the run before a full window of producer history exists. A
+  cumulative quantity has no valid value over a partial window, so a process with
+  a *required* cumulative input is skipped for those early ticks (its run() is not
+  called). An *optional* cumulative input instead degrades to its declared
+  default.
+
+  To keep every history series the same length and index-aligned across variables
+  of the same frequency, a skipped output still appends 0 to its *history* (a zero
+  array for grids). It does NOT write to *state*, so self-referencing reset logic
+  that tests ``value is None`` keeps working. This leading 0 is a warm-up
+  sentinel: it marks "no valid value yet" and, being the additive identity,
+  contributes nothing to a downstream sum/integral. Consumers and post-processing
+  should treat the warm-up window (the leading zeros) as not-yet-valid rather than
+  as a real measurement.
 
 External inputs (source='external' or key in external_inputs) are read
 directly from state; no aggregation is attempted.
 """
-
-import warnings
 
 import numpy as np
 from numbers import Integral
@@ -41,6 +54,16 @@ from pase.shared_state import (SharedState, validate_shared_state,
                                unit_conversion_factor, effective_unit)
 from pase.orchestration.aggregations import AggregationRegistry
 from pase.orchestration.scheduler import WorkflowScheduler, frequency_to_seconds
+
+
+# Returned by input resolution to signal that a process must be skipped for the
+# current tick: a required cumulative aggregation (sum/integral) only has a
+# partial window because no full window of producer history exists yet at
+# simulation start. A cumulative quantity has no valid value before its first
+# complete window, so run() is not called; the orchestrator instead appends a 0
+# warm-up sentinel to the process outputs' history to keep series index-aligned
+# (see the module docstring and _apply_skip_padding).
+_SKIP_TICK = object()
 
 
 class Orchestrator:
@@ -78,6 +101,13 @@ class Orchestrator:
         explicit_order : optional list of process_ids for intra-tick ordering (from YAML).
         validate       : if True, validate the SharedState before running.
         validate_units : if True (and validate=True), also validate unit strings.
+
+        Raises ValueError if ``duration_s`` is not a positive integer (or not a
+        multiple of the base dt_s), a grid IOField lacks its grid_key in
+        meta.grids, a process violates its output contract (missing/extra keys,
+        wrong kind, None on a non-optional output, cell-count mismatch), or an
+        output targets an undeclared category. Any exception raised inside a
+        process run() is wrapped in a RuntimeError (original via __cause__).
         """
 
         if not isinstance(duration_s, Integral) or duration_s <= 0:
@@ -159,6 +189,13 @@ class Orchestrator:
             inputs = self._resolve_inputs(
                 spec, data, history_lengths, output_index, ext_inputs_set, scale_index
             )
+            if inputs is _SKIP_TICK:
+                # A required cumulative input has only a partial window at this tick
+                # (simulation start): do not run the process. Append a 0 warm-up
+                # sentinel to its history so series stay index-aligned across
+                # same-frequency variables (state is left untouched).
+                self._apply_skip_padding(spec, data)
+                continue
 
             try:
                 outputs = spec.run(inputs)
@@ -228,7 +265,12 @@ class Orchestrator:
 
     def _resolve_aggregated(self, spec, inp, data, history_lengths, output_index,
                             category, variable):
-        """Resolve one aggregated input to a single value (see _resolve_inputs)."""
+        """Resolve one aggregated input to a single value (see _resolve_inputs).
+
+        Returns the aggregated value, the current state value when no history
+        exists yet, or the ``_SKIP_TICK`` sentinel when a required cumulative
+        aggregation only has a partial window at simulation start.
+        """
         history = (
             data.get(category, {})
                 .get('history', {})
@@ -255,17 +297,15 @@ class Orchestrator:
         recent = self._aggregate_window(
             history, history_lengths, category, variable, window
         )
-        # Incomplete first window: cumulative aggregations (sum/integral) only see
-        # part of the window. This happens at the start of the run and is expected;
-        # warn rather than silently returning a partial total.
+        # Incomplete first window: a cumulative aggregation (sum/integral) would
+        # only see part of the window and under-count the total. This happens at
+        # the start of the run, before a full window of producer history exists. A
+        # cumulative quantity has no valid value over a partial window, so signal
+        # the caller to skip this process for this tick rather than emit an
+        # under-counted output. Intensive aggregations (mean/last/max/min) are
+        # unaffected and reduce whatever is available.
         if len(recent) < window and self._agg_registry.is_cumulative(inp.aggregation):
-            warnings.warn(
-                f"Process '{spec.id}': first-tick window for "
-                f"'{inp.key}' contains {len(recent)}/{window} "
-                f"producer values (normal at simulation start).",
-                UserWarning,
-                stacklevel=2,
-            )
+            return _SKIP_TICK
         return self._agg_registry.apply(
             inp.aggregation, recent, period_s=producer_period
         )
@@ -357,6 +397,10 @@ class Orchestrator:
         the inputs dict under the alias instead of the raw key. This lets a single
         producer variable feed a process through several aggregations at once
         (e.g. temperature mean/max/min).
+
+        Returns the resolved inputs dict, or the ``_SKIP_TICK`` sentinel when a
+        required cumulative input has only a partial window (the caller then skips
+        the process for this tick).
         """
         inputs = {}
 
@@ -380,6 +424,14 @@ class Orchestrator:
                 value = self._resolve_aggregated(
                     spec, inp, data, history_lengths, output_index, category, variable
                 )
+                if value is _SKIP_TICK:
+                    # Partial cumulative window. An optional input degrades to its
+                    # default (the producer value is treated as not yet available);
+                    # a required one forces the whole process to skip this tick.
+                    if inp.optional:
+                        inputs[target] = inp.default
+                        continue
+                    return _SKIP_TICK
             else:
                 value = self._read_state(data, category, variable)
 
@@ -392,6 +444,41 @@ class Orchestrator:
             inputs[target] = value
 
         return inputs
+
+    def _apply_skip_padding(self, spec, data):
+        """Append a 0 warm-up sentinel to each output's history for a skipped tick.
+
+        Called when a process is skipped because a required cumulative input has
+        only a partial window. Padding the *history* keeps every series the same
+        length and index-aligned across same-frequency variables, so downstream
+        post-processing that pairs series by position is not shifted. State is
+        deliberately left untouched: a self-referencing reset that tests
+        ``value is None`` must still see "not yet produced" during warm-up.
+
+        The pad is 0 for scalar outputs and a zero array (matching the declared
+        grid) for grid outputs — 0 being the additive identity, it contributes
+        nothing to a downstream sum/integral.
+        """
+        for field in spec.outputs:
+            category, variable = field.key.split('.', 1)
+            # Undeclared category: do not create it here — let the proper error
+            # surface when the process actually runs (see _apply_outputs).
+            if category not in data:
+                continue
+            if field.kind == 'grid':
+                mesh = data.get('meta', {}).get('grids', {}).get(field.grid_key)
+                try:
+                    pad = np.zeros(len(mesh.get_sourcepoints()))
+                except (AttributeError, TypeError):
+                    pad = 0.0  # mesh shape unavailable; fall back to a scalar zero
+            else:
+                pad = 0.0
+            (
+                data[category]
+                    .setdefault('history', {})
+                    .setdefault(variable, [])
+                    .append(pad)
+            )
 
     def _apply_outputs(self, spec, outputs, data):
         """Write process outputs to SharedState state and history."""

@@ -33,7 +33,11 @@ class ProcessRegistry:
         self._specs = {}  # id -> ProcessSpec
 
     def register(self, spec):
-        """Register a single ProcessSpec. Raises if id is already taken."""
+        """Register a single ProcessSpec.
+
+        Raises TypeError if ``spec`` is not a ProcessSpec, or ValueError if its
+        id is already registered.
+        """
         if not isinstance(spec, ProcessSpec):
             raise TypeError("'spec' must be a ProcessSpec instance")
         if spec.id in self._specs:
@@ -46,7 +50,10 @@ class ProcessRegistry:
             self.register(spec)
 
     def get(self, process_id):
-        """Return a registered ProcessSpec by id."""
+        """Return a registered ProcessSpec by id.
+
+        Raises KeyError if ``process_id`` is not registered.
+        """
         if process_id not in self._specs:
             raise KeyError(f"Unknown process '{process_id}'")
         return self._specs[process_id]

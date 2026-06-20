@@ -15,7 +15,7 @@ A plan is a list of (t_s, process_id) tuples covering the interval
 
 A warning is emitted for processes not listed in explicit_order.
 
-Convention (MVP): monthly = 30 days = 2 592 000 s.
+Convention: monthly = 30 days = 2 592 000 s.
 """
 
 import warnings

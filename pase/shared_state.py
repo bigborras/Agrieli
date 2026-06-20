@@ -25,7 +25,7 @@ Design contract (SharedState):
   Any other key (e.g. 'pv', 'structure') is accepted as a free grid reference,
   allowing process modules to register and retrieve their own Mesh by name.
   Storing references avoids duplicating objects that already exist in the caller's scope.
-- Unit validation via pint is available but disabled by default (MVP).
+- Unit validation via pint is available but disabled by default.
 - Detailed business validations (start <= stop, event coherence) are deferred upstream.
 """
 
@@ -173,8 +173,22 @@ def build_shared_state(
     Unit validation is intentionally skipped here; call validate_shared_state
     with validate_units=True explicitly when needed.
 
-    grids: dict of Mesh references, e.g. {'crop': M} or {'crop': M, 'soil': M}.
-           In the simple 2D case, the same Mesh object can be passed for both keys.
+    scenario_id        : scenario identifier, stored under meta.
+    t0                 : simulation start datetime (UTC).
+    dt_s               : base timestep in seconds (default 3600).
+    t                  : initial elapsed time in seconds from t0 (default 0).
+    categories         : category names to include as top-level blocks; each must
+                         be registered (duplicates ignored, unknown ones raise).
+    grids              : dict of Mesh references, e.g. {'crop': M} or
+                         {'crop': M, 'soil': M}. In the simple 2D case, the same
+                         Mesh object can be passed for both keys.
+    meta_units         : optional global unit declarations, stored under meta.units.
+    category_templates : optional {category: {state/history/units: {...}}} seed
+                         values for the matching block. Each section is shallow-
+                         copied, so runtime mutations do not reach the caller's dict.
+
+    Raises ValueError for an unknown category, or a template targeting a category
+    absent from `categories`; TypeError if `categories` holds a non-string.
     """
 
     # --- Validate and deduplicate category names ---
@@ -345,6 +359,15 @@ class SharedState:
     """
 
     def __init__(self, data, *, validate=False, validate_units=False):
+        """Wrap a SharedState payload dict for runtime access.
+
+        data           : SharedState mapping (kept by reference, mutated in place).
+        validate       : if True, validate ``data`` before use (off by default;
+                         the payload is assumed valid by construction).
+        validate_units : forwarded to validate_shared_state when ``validate`` is True.
+
+        Raises TypeError if ``data`` is not a dict.
+        """
         if not isinstance(data, dict):
             raise TypeError("'data' must be a dict")
         self._data = data
@@ -360,13 +383,21 @@ class SharedState:
         return self._data['time']['t']
 
     def set_time_s(self, t_s):
-        """Set current simulation time in seconds (time.t)."""
+        """Set current simulation time in seconds (time.t).
+
+        Raises ValueError if ``t_s`` is not a non-negative integer.
+        """
         if not isinstance(t_s, Integral) or t_s < 0:
             raise ValueError("'t_s' must be a non-negative integer")
         self._data['time']['t'] = t_s
 
     def get_state(self, category, key, default=None):
-        """Read one value from shared_state[category]['state'][key]."""
+        """Read one value from shared_state[category]['state'][key].
+
+        Returns ``default`` (None unless overridden) when the category block is
+        missing or the key is unset. Raises ValueError if ``category`` is not a
+        registered category or ``key`` is empty.
+        """
         if not is_valid_category(category):
             raise ValueError(f"'category' must be one of {category_names()}")
         if not key:
@@ -382,6 +413,9 @@ class SharedState:
         The category must already be present in the payload (i.e. declared via
         build_shared_state). Implicit creation is not allowed so that the
         canonical structure (state/history/units) is always enforced.
+
+        Raises ValueError if ``category`` is not registered or not declared in
+        this SharedState, or if ``key`` is empty.
         """
         if not is_valid_category(category):
             raise ValueError(f"'category' must be one of {category_names()}")

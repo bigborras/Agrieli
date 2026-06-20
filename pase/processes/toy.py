@@ -135,7 +135,7 @@ class ManagementEventsModel(BaseProcessModel):
 
     process_id = 'management.events'
     frequency  = 'daily'
-    description = "Discrete management events (irrigation, fertilisation) emitted from a dated schedule."
+    description = "Constant daily irrigation and fertilisation amounts."
 
     def __init__(self, irrigation_mm=0.0, fertilizer_kg_ha=0.0):
         self._irrigation_mm    = irrigation_mm
@@ -333,7 +333,7 @@ class SoilWaterBalanceModel(BaseProcessModel):
 
     process_id = 'soil.water_balance'
     frequency  = 'daily'
-    description = "Daily soil water balance from precipitation, evapotranspiration, and crop uptake."
+    description = "Daily soil water balance from precipitation, evapotranspiration, runoff and drainage."
 
     def __init__(self, capacity_mm=100.0, et_coeff=0.05,
                  drainage_coeff=0.1, initial_mm=50.0):
@@ -406,7 +406,7 @@ class SoilNitrogenModel(BaseProcessModel):
 
     process_id = 'soil.nitrogen'
     frequency  = 'daily'
-    description = "Daily soil mineral nitrogen balance (mineralisation supply minus crop uptake)."
+    description = "Daily soil mineral nitrogen balance (fertiliser supply minus crop uptake)."
 
     def __init__(self, uptake_coeff=0.05, initial_kg_ha=20.0):
         self._uptake_coeff = uptake_coeff
@@ -497,16 +497,13 @@ class CropGrowthModel(BaseProcessModel):
     integrates the sub-daily W/m² producer over the day via
     ``aggregation='integral'`` (period-aware: sum × producer_period), so the
     input arrives already in J/m². The model only applies the fixed J→MJ scale
-    (×1e-6). This keeps the energy conversion independent of the base timestep:
-    the previous code multiplied the W/m² sum by ``time.dt_s`` (the *base* step),
-    which is wrong whenever the producer period differs from it.
+    (×1e-6). This keeps the energy conversion independent of the base timestep.
 
     RUE, specific_lai and the reset biomass are read from the active crop
     parameters produced by RotationManagementModel.  When ``crop.changed == 1``
     (new crop or simulation start), the biomass accumulator is reset to the
     active crop's ``crop.initial_biomass_kg_m2`` — held by the rotation schedule
-    so there is a single source of truth, rather than a duplicated constructor
-    parameter that would silently override any initial_state value.
+    so there is a single source of truth.
     """
 
     process_id = 'crop.growth'

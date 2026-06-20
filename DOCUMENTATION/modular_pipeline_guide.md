@@ -287,6 +287,29 @@ pour recevoir `period_s`).
 > « par jour » peut être produit « par pas » — c'est l'agrégation `sum` qui rétablit le
 > total côté consommateur.
 
+#### Démarrage : fenêtre cumulative incomplète (warm-up)
+
+Au début d'une simulation, un consommateur **plus grossier** que son producteur n'a
+pas encore une fenêtre d'historique complète (ex. un intégrateur mensuel, au premier
+tick, ne voit pas 30 jours de données). Une agrégation **cumulative** (`sum`,
+`integral`) y serait sous-comptée. Le socle ne produit donc **aucune valeur
+invalide** : le process est **sauté** tant que sa première fenêtre n'est pas pleine
+(son `run()` n'est pas appelé), et un **0 de warm-up** est ajouté à l'historique de
+ses sorties pour garder les séries **alignées par index** entre variables de même
+fréquence. Le `state` n'est **pas** écrit (la garde `None` d'une auto-référence
+continue donc de fonctionner).
+
+À retenir :
+- la série d'un consommateur cumulatif commence par un (ou plusieurs) `0` de warm-up,
+  puis les fenêtres pleines ; traiter ces `0` de tête comme « pas encore défini », pas
+  comme une mesure ;
+- `0` étant l'élément neutre de `sum`/`integral`, ces zéros ne faussent pas un cumul
+  en aval ;
+- un input cumulatif **optionnel** dont la fenêtre est partielle retombe sur son
+  `default` (au lieu de faire sauter le process) ;
+- une agrégation **intensive** (`mean`/`last`/`max`/`min`) n'est jamais sautée : elle
+  agrège simplement ce qui est disponible.
+
 #### Lire une même clé via plusieurs agrégations (`alias`)
 
 Un même producteur peut alimenter un process via plusieurs agrégations en

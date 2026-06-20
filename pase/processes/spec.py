@@ -25,7 +25,7 @@ from pase.shared_state import is_valid_category, category_names, format_error_li
 
 _ID_RE = re.compile(r'^[A-Za-z][A-Za-z0-9_.-]*$')
 
-# Period in seconds for each registered frequency (monthly = 30 days, MVP
+# Period in seconds for each registered frequency (monthly = 30 days by
 # convention). This mapping is the single source of truth for frequencies: the
 # set of valid names is its keys, and the ordering ("rank") used to tell a finer
 # frequency from a coarser one is derived from the values — a shorter period is
@@ -106,6 +106,11 @@ class IOField:
                  'grid'   — a numpy ndarray aligned on the grid named by grid_key.
     grid_key   : required when kind='grid'; names the Mesh in meta.grids (e.g. 'crop').
                  Must be None when kind='scalar'.
+    optional   : if True, no producer is required for this input; the orchestrator
+                 then falls back to 'default'. Defaults to False.
+    default    : value used when 'optional' is True and no producer is present
+                 (also used for an optional cumulative input whose window is still
+                 partial). Defaults to None.
     alias      : optional input-only name under which the resolved value is exposed
                  to run(). When set, run() reads inputs[alias] instead of
                  inputs[key]. This lets one producer variable feed a process
@@ -113,6 +118,10 @@ class IOField:
                  several times with distinct aggregations and aliases, e.g.
                  ('climate.temperature_c', aggregation='mean', alias='climate.tmean')
                  and (..., aggregation='max', alias='climate.tmax').
+
+    Raises ValueError for an invalid key/unit/source/aggregation/kind, a grid_key
+    inconsistent with kind, an invalid alias, or a source='time' key not starting
+    with 'time.'.
     """
 
     def __init__(self, key, unit, source='shared_state', aggregation=None,
@@ -166,7 +175,13 @@ class ProcessSpec:
                 Each output key must start with a canonical category prefix
                 (e.g. 'crop.biomass_kg_m2').
     run       : callable(inputs: dict) -> dict.
+    description: free-text description string (defaults to "").
+    requires  : optional list of process_ids that must run before this one
+                (scientific-validity ordering beyond pure data dependencies).
     metadata  : free dict for documentation, version, assumptions, etc.
+
+    Raises ValueError (collecting all problems at once) for an invalid process_id,
+    frequency, inputs, outputs, run, description, requires or metadata.
     """
 
     def __init__(self, process_id, frequency, inputs, outputs, run,
@@ -214,7 +229,7 @@ class ProcessSpec:
                         f"Output key '{field.key}' must start with a canonical category "
                         f"({', '.join(category_names())})"
                     )
-                # V3: outputs must not declare aggregation or alias (input-only)
+                # outputs must not declare aggregation or alias (input-only)
                 if field.aggregation is not None:
                     errors.append(f"Output '{field.key}' must not declare 'aggregation'")
                 if field.alias is not None:
@@ -236,7 +251,7 @@ class ProcessSpec:
             elif any(not isinstance(r, str) or not r for r in requires):
                 errors.append("'requires' must contain only non-empty strings")
 
-        # V1: metadata must be dict or None
+        # metadata must be dict or None
         if metadata is not None and not isinstance(metadata, dict):
             errors.append("'metadata' must be a dict or None")
 

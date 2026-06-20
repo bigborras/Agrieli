@@ -64,7 +64,7 @@ Minimal usage
     lookup = build_daily_lookup(scene.daily_irr_spat, year=2021, t0=t0)
 
     # Spatial irradiance model (lookup only, no geometric computation)
-    irr_model = IrradianceMapModel(lookup, resolution='daily')
+    irr_model = IrradianceMapModel(lookup, t0, resolution='daily')
 
     # Pipeline
     provider = build_model_provider(proc_params, weather_data, t0)

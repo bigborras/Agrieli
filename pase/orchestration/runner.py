@@ -86,8 +86,8 @@ def _unknown_keys_error(mapping, allowed, scope, config_path):
 def _validate_config_schema(config, config_path):
     """Reject unknown keys in the scenario schema so typos fail loudly, not silently.
 
-    Only fixed-schema sections are checked: 'process_parameters' (free process ids
-    plus 'includes') and each process entry's params are intentionally not whitelisted.
+    Only fixed-schema sections are checked: 'process_parameters' (free process ids)
+    and each process entry's params are intentionally not whitelisted.
     """
     if not isinstance(config, dict):
         raise ValueError(
@@ -124,7 +124,15 @@ def run_pipeline(config_path, grids=None, output_path=None, model_provider=None)
                     When absent, each process must declare an 'impl' in its YAML
                     entry; there is no implicit fallback.
 
-    Returns the result dict (summary + final_state + history).
+    Returns the result dict (summary + final_state + history). Writes the JSON
+    report to ``output_path`` when provided.
+
+    Raises KeyError if a required simulation section/key is missing (simulation,
+    simulation.time, simulation.time.t0, simulation.duration_s), ValueError on a
+    schema error, an invalid duration_s type, a process with no resolvable
+    implementation, or any error from workflow validation / SharedState
+    construction, and TypeError if a process constructor receives an unsupported
+    parameter name.
     """
     config = load_pipeline_config(config_path)
     _validate_config_schema(config, config_path)
@@ -364,13 +372,6 @@ def _resolve_process_parameters(proc_params, base_dir):
     if not isinstance(proc_params, dict):
         return proc_params or {}
 
-    if 'includes' in proc_params:
-        raise ValueError(
-            "process_parameters: 'includes' is no longer supported. Reference a "
-            "YAML file per model instead, e.g. `crop.growth: params/crop.yaml` "
-            "(the file holds crop.growth's parameters under its own key)."
-        )
-
     file_cache = {}
 
     def _load_reference(ref):
@@ -422,7 +423,13 @@ def _resolve_process_parameters(proc_params, base_dir):
 
 
 def _parse_datetime(value):
-    """Parse an ISO-8601 UTC datetime string to a timezone-aware datetime."""
+    """Parse an ISO-8601 value into a timezone-aware datetime.
+
+    A datetime instance is returned unchanged when already timezone-aware, or
+    stamped with UTC when naive. A string has a trailing 'Z' normalised to
+    '+00:00' and is parsed with datetime.fromisoformat, so a string carrying an
+    explicit offset keeps that offset. Raises ValueError on an unparseable string.
+    """
     if isinstance(value, datetime):
         if value.tzinfo is None:
             return value.replace(tzinfo=timezone.utc)

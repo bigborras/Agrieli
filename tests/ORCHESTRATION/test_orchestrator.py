@@ -295,8 +295,14 @@ def test_orchestrator_alias_routes_multiple_aggregations_of_same_key() -> None:
 # Partial first window
 # ---------------------------------------------------------------------------
 
-def test_orchestrator_warns_on_partial_first_window_for_cumulative() -> None:
-    """A cumulative aggregation warns when the first window is incomplete."""
+def test_orchestrator_skips_process_on_partial_first_window_for_cumulative() -> None:
+    """A cumulative consumer is skipped while its first window is incomplete.
+
+    The daily consumer integrates an hourly producer. Over a single day it can
+    only fire at t=0, where no full day of producer history exists yet: run() is
+    not called. A 0 warm-up sentinel is appended to history (to keep series
+    index-aligned), but state is left unset.
+    """
     s1 = _make_spec('climate.forcing', 'hourly', [],
                     [_out('climate.rate', 'W/m^2')],
                     lambda i: {'climate.rate': 100.0})
@@ -306,8 +312,30 @@ def test_orchestrator_warns_on_partial_first_window_for_cumulative() -> None:
                     lambda i: {'crop.energy': 0.0})
     ss  = _build_ss('climate', 'crop')
     reg = _make_registry(s1, s2)
-    with pytest.warns(UserWarning, match='first-tick window'):
-        Orchestrator(reg).run(ss, [s1, s2], duration_s=86400)
+    data = Orchestrator(reg).run(ss, [s1, s2], duration_s=86400)
+    # Skipped at t=0: history gets a 0 warm-up sentinel, state stays unset.
+    assert data['crop']['history']['energy'] == [0.0]
+    assert 'energy' not in data['crop']['state']
+
+
+def test_orchestrator_pads_then_runs_cumulative_consumer_at_first_full_window() -> None:
+    """Warm-up is padded with 0; the first real value is the first full window.
+
+    Over two days the daily consumer is skipped at t=0 (partial -> 0 sentinel) and
+    runs at the second day's tick, integrating the full first day:
+    24 h x 100 W/m^2 x 3600 s. History stays index-aligned: [0, full].
+    """
+    s1 = _make_spec('climate.forcing', 'hourly', [],
+                    [_out('climate.rate', 'W/m^2')],
+                    lambda i: {'climate.rate': 100.0})
+    s2 = _make_spec('crop.growth', 'daily',
+                    [IOField('climate.rate', 'J/m^2', aggregation='integral')],
+                    [_out('crop.energy', 'J/m^2')],
+                    lambda i: {'crop.energy': i['climate.rate']})
+    ss  = _build_ss('climate', 'crop')
+    reg = _make_registry(s1, s2)
+    data = Orchestrator(reg).run(ss, [s1, s2], duration_s=2 * 86400)
+    assert data['crop']['history']['energy'] == [0.0, pytest.approx(24 * 100.0 * 3600)]
 
 
 def test_orchestrator_no_warning_for_intensive_aggregation_partial_window() -> None:

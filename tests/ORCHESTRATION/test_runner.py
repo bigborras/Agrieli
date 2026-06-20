@@ -341,12 +341,6 @@ def test_resolve_process_parameters_missing_key_in_file_raises(tmp_path) -> None
         _resolve_process_parameters({'climate.forcing': 'f.yaml'}, tmp_path)
 
 
-def test_resolve_process_parameters_legacy_includes_raises(tmp_path) -> None:
-    """The removed 'includes' key raises a clear migration error."""
-    with pytest.raises(ValueError, match='no longer supported'):
-        _resolve_process_parameters({'includes': ['frag.yaml']}, tmp_path)
-
-
 def test_split_params_example_matches_inline_demo() -> None:
     """The split-params example resolves to the same parameters as modular_demo."""
     scenarios = Path(__file__).parent.parent.parent / 'INPUTS' / 'SCENARIOS'

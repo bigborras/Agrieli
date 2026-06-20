@@ -79,6 +79,10 @@ class BaseProcessModel(ABC):
         """Build and return a ProcessSpec from this model.
 
         metadata: optional dict for documentation, version, assumptions, etc.
+
+        Returns a ProcessSpec built from the model's class attributes and its
+        declared inputs/outputs. Raises ValueError if ``process_id`` or
+        ``frequency`` is not set on the subclass.
         """
         if not self.process_id:
             raise ValueError(

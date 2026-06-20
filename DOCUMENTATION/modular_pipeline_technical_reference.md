@@ -257,6 +257,16 @@ Pour chaque tick :
 3. Validation du contrat output (exactement les clés déclarées).
 4. Écriture dans `state` et `history`.
 
+**Warm-up des agrégations cumulatives.** Si un input **requis** en agrégation
+cumulative (`sum`/`integral`) n'a pas encore de fenêtre complète (démarrage de la
+simulation), le process est **sauté** pour ce tick (pas d'appel à `run()`) et un **0
+de warm-up** est ajouté à l'historique de ses sorties — pour garder les séries
+**alignées par index** entre variables de même fréquence — **sans** écrire le `state`
+(la garde `None` d'une auto-référence reste fonctionnelle). Un input cumulatif
+**optionnel** retombe sur son `default`. `0` étant l'élément neutre de `sum`/`integral`,
+il ne fausse aucun cumul en aval. Détail dans le docstring de `orchestrator.py`
+(section « Warm-up of cumulative aggregations »).
+
 ---
 
 ## Step 5 — Process jouets (`pase/processes/toy.py`)
@@ -304,6 +314,10 @@ fréquences), instancie les process (champ `impl` au format `module:Classe` ou
 - Tests unitaires : `SharedState`, `ProcessSpec`, `ProcessRegistry`
 - Tests unitaires : process jouets, agrégations, scheduler
 - Tests d'intégration : chaîne complète end-to-end via `runner.py`
+- Tests de conservation d'énergie (socle, pas les modèles) :
+  `tests/ORCHESTRATION/test_energy_conservation.py` — invariance de l'intégrale au
+  pas de temps producteur, échelle par fenêtre consommateur, conservation du total
+  sur 210 jours (ppcm des fenêtres jour/semaine/mois).
 
 ---
 
