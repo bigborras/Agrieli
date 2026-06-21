@@ -5,7 +5,7 @@ import warnings
 import pytest
 
 from pase.processes.spec import IOField, ProcessSpec
-from pase.orchestration.scheduler import WorkflowScheduler, frequency_to_seconds
+from pase.orchestration.scheduler import WorkflowScheduler
 
 
 # ---------------------------------------------------------------------------
@@ -22,28 +22,6 @@ def _make_spec(process_id, frequency):
         outputs=[out],
         run=lambda i: {out.key: 0.0},
     )
-
-
-# ---------------------------------------------------------------------------
-# frequency_to_seconds
-# ---------------------------------------------------------------------------
-
-@pytest.mark.parametrize('freq, expected_s', [
-    ('quarter_hourly', 900),
-    ('hourly', 3600),
-    ('daily', 86400),
-    ('weekly', 604800),
-    ('monthly', 2592000),
-])
-def test_frequency_to_seconds(freq, expected_s) -> None:
-    """frequency_to_seconds maps each named frequency to its correct second count."""
-    assert frequency_to_seconds(freq) == expected_s
-
-
-def test_frequency_to_seconds_unknown_raises() -> None:
-    """An unrecognised frequency name raises ValueError."""
-    with pytest.raises(ValueError, match='Unknown frequency'):
-        frequency_to_seconds('yearly')
 
 
 # ---------------------------------------------------------------------------

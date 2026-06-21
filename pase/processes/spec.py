@@ -80,6 +80,21 @@ def frequency_period_s(name):
             f"Unknown frequency '{name}'. Valid values: {list(valid_frequencies())}"
         ) from None
 
+
+def is_total_order(process_ids, explicit_order):
+    """True if ``explicit_order`` lists every id in ``process_ids``.
+
+    A total explicit order means the modeller fully specifies the intra-tick
+    sequence, switching both the registry and the scheduler to manual ordering:
+    the topological sort / cycle detection and the same-frequency inversion guard
+    are relaxed, and the order is executed verbatim. Single source of truth for
+    that predicate, shared by ProcessRegistry.validate_workflow and
+    WorkflowScheduler so the two never disagree.
+    """
+    explicit = set(explicit_order or [])
+    return bool(explicit) and set(process_ids) <= explicit
+
+
 VALID_SOURCES = ('shared_state', 'external', 'time')
 
 # 'scalar': a single numeric/string value (int, float, str, None, numpy scalar).
@@ -96,8 +111,10 @@ class IOField:
     source     : 'shared_state' (default), 'external', or 'time'.
                  'external' bypasses dependency validation in the registry
                  (use for data injected from outside the workflow, e.g. weather).
-                 'time' reads directly from SharedState['time'] (e.g. 'time.t',
-                 'time.t0', 'time.dt_s'); no producer is required.
+                 'time' reads directly from SharedState['time']; no producer is
+                 required. Available keys: 'time.t', 'time.t0', 'time.dt_s', and
+                 the calendar fields derived from the clock each tick —
+                 'time.datetime', 'time.month', 'time.day_of_year'.
     aggregation: how to reduce a higher-frequency producer value before consumption.
                  Only relevant for inputs; ignored on outputs.
                  Examples: 'last', 'mean', 'sum'.

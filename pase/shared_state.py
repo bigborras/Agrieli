@@ -82,6 +82,36 @@ def format_error_list(header, errors):
 
 
 # ---------------------------------------------------------------------------
+# Calendar fields derived from the simulation clock
+# ---------------------------------------------------------------------------
+
+def derive_calendar_fields(t0, t_s):
+    """Return calendar values for the current instant ``t0 + t_s`` seconds.
+
+    A process reads only elapsed time (time.t/t0/dt_s); models that reason on
+    the calendar (annual reset of a temperature sum, monthly crop coefficient,
+    cut/fertilisation dates) would otherwise have to rebuild the date in every
+    run(). These derived fields are computed once per tick by the clock and
+    exposed via IOField(source='time'):
+
+      time.datetime    : timezone-aware datetime of the current instant.
+      time.month       : calendar month (1-12).
+      time.day_of_year : day of year (1-366).
+
+    Returns an empty dict when ``t0`` is not a datetime (the payload is then
+    invalid and validate_shared_state raises the proper error).
+    """
+    if not isinstance(t0, datetime):
+        return {}
+    current = t0 + timedelta(seconds=int(t_s))
+    return {
+        'datetime':    current,
+        'month':       current.month,
+        'day_of_year': current.timetuple().tm_yday,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Unit conversion helper
 # ---------------------------------------------------------------------------
 
@@ -228,7 +258,8 @@ def build_shared_state(
             'units': dict(meta_units) if meta_units else {},
             'grids': dict(grids) if grids else {},
         },
-        'time': {'t0': t0, 't': t, 'dt_s': dt_s},
+        'time': {'t0': t0, 't': t, 'dt_s': dt_s,
+                 **derive_calendar_fields(t0, t)},
     }
 
     for name in selected:
@@ -389,7 +420,12 @@ class SharedState:
         """
         if not isinstance(t_s, Integral) or t_s < 0:
             raise ValueError("'t_s' must be a non-negative integer")
-        self._data['time']['t'] = t_s
+        time = self._data['time']
+        time['t'] = t_s
+        # Refresh the calendar fields derived from the clock so processes reading
+        # IOField(source='time') (time.month, time.day_of_year, time.datetime)
+        # see the current instant. Computed here, once per tick advance.
+        time.update(derive_calendar_fields(time.get('t0'), t_s))
 
     def get_state(self, category, key, default=None):
         """Read one value from shared_state[category]['state'][key].

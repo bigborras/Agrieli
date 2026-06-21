@@ -75,8 +75,10 @@ Minimal usage
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import timedelta
-from typing import Dict
+from math import cos, radians, sin
+from typing import Dict, Tuple
 
 import numpy as np
 
@@ -206,3 +208,203 @@ def build_hourly_lookup(hourly_irr_map: np.ndarray) -> dict:
         hour = h % 24
         lookup[(doy, hour)] = hourly_irr_map[h]
     return lookup
+
+
+# ---------------------------------------------------------------------------
+# Panel-geometry constructor: ray-trace a PV array into an IrradianceMapModel
+# ---------------------------------------------------------------------------
+#
+# The agrivoltaic coupling (panel geometry -> ray tracing -> per-cell shading map
+# -> IrradianceMapModel) used to live inline in an example script: comparing two
+# layouts meant editing geometric Python and re-running by hand. PanelArray +
+# build_panel_irradiance_model package it so a layout is described by *named
+# parameters* and the ray-tracing precomputation is a single call.
+#
+#     panels = PanelArray(width=6.0, height=2.0, tilt_deg=30.0, azimuth_deg=180.0,
+#                         n_rows=3, row_pitch_m=4.0, base_center=(0.0, 0.0, 3.0))
+#     irr_model = build_panel_irradiance_model(
+#         ground_mesh=grids['crop'], weather_data=wd, panels=panels,
+#         lat=-35.7, lon=-72.7, t0=t0, year=2021)
+#     provider = {'climate.irradiance': irr_model, 'crop.growth': SpatialCropGrowthModel()}
+#
+# Comparing layouts is then a parameter sweep over PanelArray. The ground mesh and
+# the weather data are still injected by the caller (runtime objects, not YAML
+# values); what is removed is the hand-written geometry and ray-tracing glue.
+
+
+@dataclass
+class PanelArray:
+    """Geometry of a regular PV panel array, as named parameters.
+
+    width       : panel width in metres (row-length direction).
+    height      : panel slope length in metres.
+    tilt_deg    : tilt from horizontal in degrees (0 = flat, 90 = vertical).
+    azimuth_deg : facing azimuth in degrees, clockwise from North
+                  (0 = N, 90 = E, 180 = S, 270 = W). 180 = south-facing.
+    n_rows      : number of identical rows (>= 1).
+    row_pitch_m : centre-to-centre spacing between rows in metres (ignored when
+                  n_rows == 1). Rows are spaced along the North-South (Y) axis and
+                  centred on base_center.
+    base_center : (x, y, z) centre of the array in metres; z is the mounting
+                  height of the panel centres.
+    density     : meshing density (points/m) of the panel obstacle surface.
+    name        : base name for the generated obstacle meshes.
+    """
+
+    width:       float
+    height:      float
+    tilt_deg:    float
+    azimuth_deg: float = 180.0
+    n_rows:      int = 1
+    row_pitch_m: float = 0.0
+    base_center: Tuple[float, float, float] = (0.0, 0.0, 3.0)
+    density:     float = 0.5
+    name:        str = 'pv_panel'
+
+    def normal(self):
+        """Outward normal of the tilted panel plane (unit vector).
+
+        The horizontal component points toward the azimuth direction with
+        magnitude sin(tilt), the vertical component is cos(tilt). azimuth_deg=180,
+        tilt_deg=t gives (0, -sin t, cos t), a south-facing panel.
+        """
+        tl = radians(self.tilt_deg)
+        az = radians(self.azimuth_deg)
+        return (sin(tl) * sin(az), sin(tl) * cos(az), cos(tl))
+
+    def to_polydata(self):
+        """Build the array obstacle as a single merged pyvista PolyData.
+
+        Used only as the ray-tracing obstacle (panel cells are not measurement
+        points). Raises ValueError for invalid counts.
+        """
+        import pyvista as pv
+        from pase.ENVIRONMENT.mesh import Mesh
+
+        if self.n_rows < 1:
+            raise ValueError(f"n_rows must be >= 1, got {self.n_rows}")
+        if self.n_rows > 1 and self.row_pitch_m <= 0:
+            raise ValueError("row_pitch_m must be > 0 when n_rows > 1")
+
+        normal = self.normal()
+        cx, cy, cz = self.base_center
+        # Centre the row block on base_center along the Y (North-South) axis.
+        first_offset = (self.n_rows - 1) / 2.0 * self.row_pitch_m
+
+        m = Mesh()
+        for k in range(self.n_rows):
+            y = cy - first_offset + k * self.row_pitch_m
+            m.add_rectangular_surface(
+                width   = self.width,
+                height  = self.height,
+                density = self.density,
+                name    = f'{self.name}_{k}',
+                center  = (cx, y, cz),
+                normal  = normal,
+            )
+        blocks = [m.meshes[i] for i in range(len(m.meshes))]
+        if len(blocks) == 1:
+            return blocks[0]
+        return pv.MultiBlock(blocks).combine().extract_surface()
+
+
+def build_panel_irradiance_model(
+    ground_mesh,
+    weather_data,
+    *,
+    panels: PanelArray,
+    lat: float,
+    lon: float,
+    t0,
+    year: int,
+    precision_lvl: int = 1,
+    resolution: str = 'daily',
+    grid_key: str = 'crop',
+    sky_type_source: str = 'uniform',
+    loc_name: str = 'site',
+    tz: str = 'UTC',
+    fallback: float = 0.0,
+    verbose: bool = False,
+):
+    """Ray-trace a PV array over a ground mesh and return an IrradianceMapModel.
+
+    Runs the geometric precomputation once (the array geometry is fixed for the
+    simulation) and wraps the resulting per-cell daily irradiance map in an
+    IrradianceMapModel that the pipeline consumes as climate.irradiance_grid.
+
+    ground_mesh    : Mesh whose source points (cell centres) are the measurement
+                     points; same object injected as grids['crop'].
+    weather_data   : populated Weather_data instance (nyears_data must hold `year`).
+    panels         : PanelArray describing the obstacle geometry.
+    lat, lon       : site latitude/longitude in degrees.
+    t0             : simulation start datetime (must match the scenario YAML).
+    year           : data year (key into weather_data.nyears_data).
+    precision_lvl  : Sun_positions_sampled precision (1 = 12 sampled days; raise
+                     to 2/3 for production accuracy).
+    resolution     : 'daily' (only supported resolution for now).
+    grid_key       : meta.grids key the irradiance grid is aligned on.
+    sky_type_source: sky model passed to Light.
+    loc_name, tz   : labels forwarded to the solar-position helpers.
+    fallback       : value used by IrradianceMapModel for a missing timestamp.
+    verbose        : print progress of the (slow) precomputation.
+
+    Returns an IrradianceMapModel ready to drop into a model_provider under
+    process_id 'climate.irradiance'. Raises NotImplementedError for a non-daily
+    resolution.
+    """
+    if resolution != 'daily':
+        raise NotImplementedError(
+            "build_panel_irradiance_model currently supports resolution='daily' "
+            "only; combine the ray-tracing masks with hourly Light data and "
+            "build_hourly_lookup for an hourly map."
+        )
+
+    # Imported lazily: heavy modules (pyvista scene, sky model) only needed here.
+    from pase.ENVIRONMENT.light import (Light, Ray_casting_scene,
+                                        Sun_positions, Sun_positions_sampled)
+    from pase.ENVIRONMENT.sky_model import ReinhartSky
+
+    def _log(msg):
+        if verbose:
+            print(msg)
+
+    panel_pd   = panels.to_polydata()
+    freq_deter = len(weather_data.nyears_data[str(year)])
+
+    _log("  Computing solar positions ...")
+    sun_samp = Sun_positions_sampled(
+        lat, lon,
+        precision_lvl = precision_lvl,
+        loc_name      = loc_name,
+        freq_deter    = freq_deter,
+        TZ            = tz,
+    )
+    sun_full = Sun_positions(lat, lon, freq_deter, TZ=tz)
+
+    discrete_sky = ReinhartSky(MF=1).reinhart_patches
+
+    _log("  Building Ray_casting_scene (diffuse mask) ...")
+    scene = Ray_casting_scene(
+        mesh         = ground_mesh,
+        geometry     = panel_pd,
+        discrete_sky = discrete_sky,
+    )
+
+    _log("  Computing direct light masks ...")
+    scene.get_light_maps(sun_samp.solar_vector, visualization=False)
+
+    _log("  Decomposing GHI -> BHI / DHI ...")
+    light = Light(weather_data.nyears_data, sun_full, sky_type_source=sky_type_source)
+
+    _log("  Integrating daily irradiance maps ...")
+    scene.get_daily_irradiation_map(sun_samp.SP, light.data)
+
+    lookup = build_daily_lookup(scene.daily_irr_spat, year=year, t0=t0)
+
+    return IrradianceMapModel(
+        lookup     = lookup,
+        t0         = t0,
+        resolution = 'daily',
+        grid_key   = grid_key,
+        fallback   = fallback,
+    )

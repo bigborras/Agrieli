@@ -366,3 +366,63 @@ def test_effective_unit_other_aggregations_preserve_unit() -> None:
 
     for agg in (None, "last", "mean", "sum", "max", "min"):
         assert effective_unit("kg/m^2", agg) == "kg/m^2"
+
+
+# ---------------------------------------------------------------------------
+# Calendar fields derived from the simulation clock
+# time.datetime / time.month / time.day_of_year are computed once per tick from
+# t0 + t and exposed to processes via IOField(source='time').
+# ---------------------------------------------------------------------------
+
+_CAL_T0 = datetime(2026, 3, 1, tzinfo=timezone.utc)  # 2026 not leap; Mar 1 = doy 60
+
+
+def test_derive_calendar_fields_values() -> None:
+    """derive_calendar_fields maps t0 + t_s to month / day_of_year / datetime."""
+    from pase.shared_state import derive_calendar_fields
+
+    fields = derive_calendar_fields(_CAL_T0, 0)
+    assert (fields["month"], fields["day_of_year"], fields["datetime"]) == (3, 60, _CAL_T0)
+    later = derive_calendar_fields(_CAL_T0, 86400 * 40)  # +40 days -> 10 April
+    assert (later["month"], later["day_of_year"]) == (4, 100)
+
+
+def test_derive_calendar_fields_invalid_t0_returns_empty() -> None:
+    """A non-datetime t0 yields no calendar fields (payload invalid upstream)."""
+    from pase.shared_state import derive_calendar_fields
+
+    assert derive_calendar_fields(None, 0) == {}
+
+
+def test_build_shared_state_populates_calendar() -> None:
+    """build_shared_state seeds the calendar fields for the initial instant."""
+    data = build_shared_state("cal", _CAL_T0, dt_s=86400, categories=["climate"])
+    assert (data["time"]["month"], data["time"]["day_of_year"], data["time"]["datetime"]) == (3, 60, _CAL_T0)
+
+
+def test_set_time_s_refreshes_calendar() -> None:
+    """set_time_s recomputes the calendar fields for the new instant."""
+    data = build_shared_state("cal", _CAL_T0, dt_s=86400, categories=["climate"])
+    SharedState(data).set_time_s(86400 * 40)
+    assert (data["time"]["month"], data["time"]["day_of_year"]) == (4, 100)
+
+
+def test_process_reads_calendar_during_run() -> None:
+    """A process reading source='time' calendar keys sees the current instant."""
+    from pase.processes.spec import IOField, ProcessSpec
+    from pase.processes.registry import ProcessRegistry
+    from pase.orchestration.orchestrator import Orchestrator
+
+    spec = ProcessSpec(
+        process_id="climate.cal",
+        frequency="daily",
+        inputs=[IOField("time.day_of_year", "-", source="time")],
+        outputs=[IOField("climate.doy", "-")],
+        run=lambda i: {"climate.doy": float(i["time.day_of_year"])},
+    )
+    reg = ProcessRegistry()
+    reg.register(spec)
+    data = build_shared_state("cal", _CAL_T0, dt_s=86400, categories=["climate"])
+    out = Orchestrator(reg).run(SharedState(data), [spec], duration_s=86400 * 3)
+    # Mar 1, 2, 3 -> day-of-year 60, 61, 62
+    assert out["climate"]["history"]["doy"] == [60.0, 61.0, 62.0]

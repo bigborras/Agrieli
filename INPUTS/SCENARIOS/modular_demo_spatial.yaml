@@ -3,16 +3,16 @@
 # ray-tracing irradiance map) consumed by a spatial crop growth model.
 #
 # Key difference from modular_demo.yaml:
-#   - climate.irradiance process added (IrradianceMapModel, daily) — supplied via
-#     model_provider (it needs a precomputed lookup, so it has no YAML 'impl').
-#   - crop.growth is served by SpatialCropGrowthModel, which reads
-#     climate.irradiance_grid (kind='grid') instead of the scalar radiation.
+#   - crop.growth is served by SpatialCropGrowthModel (declared via 'impl' below,
+#     a package component), which reads climate.irradiance_grid (kind='grid')
+#     instead of the scalar radiation.
+#   - climate.irradiance process added (IrradianceMapModel, daily). It needs a
+#     precomputed ray-traced shading lookup, so it has no YAML 'impl' and must be
+#     supplied via model_provider (see example_weather_adapter.run_spatial or
+#     pase.processes.irradiance_adapter.build_panel_irradiance_model).
 #
-# The swap is done in PYTHON, not in this YAML: the caller builds a model_provider
-# (see example_weather_adapter.run_spatial) that supplies IrradianceMapModel for
-# climate.irradiance and SpatialCropGrowthModel for crop.growth. Both keep their
-# process_id, so the workflow wiring is unchanged. Run without that provider and
-# the runner stops with a clear "No implementation for process 'climate.irradiance'".
+# Run without that provider and the runner stops with a clear
+# "No implementation for process 'climate.irradiance'".
 
 simulation:
   scenario_id: modular_demo_spatial_v1
@@ -49,7 +49,8 @@ processes:                         # impl pour les modèles toy ; climate.irradi
     impl: pase.processes.toy:SoilNitrogenModel
   - id: crop.stress
     impl: pase.processes.toy:CropStressModel
-  - id: crop.growth                # fourni via model_provider (modèle spatial)
+  - id: crop.growth                # modèle spatial livré dans le paquet
+    impl: pase.processes.spatial_crop:SpatialCropGrowthModel
   - id: animal.herd
     impl: pase.processes.toy:AnimalHerdModel
 

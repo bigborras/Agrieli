@@ -52,6 +52,21 @@ class BaseProcessModel(ABC):
         inputs()          — return list[IOField] of declared inputs.
         outputs()         — return list[IOField] of declared outputs.
         run(inputs: dict) — execute the process logic; return dict of outputs.
+
+    Per-process private state:
+        The model is instantiated once and its run() is called every tick, so any
+        attribute stored on the instance (self._x) persists across ticks and is
+        private to the process: it is NOT part of the SharedState contract — not
+        declared as an IOField, not validated, not written to state/history, not
+        visible to other processes. Use it for internal scratch and cross-tick
+        accumulators (e.g. compartment ages, the many intermediate per-cell arrays
+        of a tightly-coupled growth computation).
+
+        Declare an IOField only for genuine exchange variables — values another
+        process consumes or that belong in the output report. A long run() that
+        keeps its intermediates as locals or self attributes is fine: do not split
+        a computation that is intrinsically coupled just to shorten it. The modular
+        boundary should follow meaningful exchange variables, not internal steps.
     """
 
     process_id  = None

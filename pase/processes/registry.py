@@ -16,7 +16,7 @@ import warnings
 
 from pint.errors import PintError
 
-from pase.processes.spec import ProcessSpec, frequency_period_s
+from pase.processes.spec import ProcessSpec, frequency_period_s, is_total_order
 from pase.orchestration.aggregations import CUMULATIVE_AGGREGATIONS
 from pase.shared_state import (DIMENSIONLESS_UNITS, _unit_registry,
                                format_error_list, unit_conversion_factor,
@@ -66,8 +66,9 @@ class ProcessRegistry:
         """Return ProcessSpec objects for the given ids, in the order given."""
         return [self.get(pid) for pid in ids]
 
-    def validate_workflow(self, processes, required_outputs=None, external_inputs=None):
-        """Validate a set of processes and return them in topological (execution) order.
+    def validate_workflow(self, processes, required_outputs=None, external_inputs=None,
+                          explicit_order=None):
+        """Validate a set of processes and return them in execution order.
 
         Raises ValueError with all collected errors if the workflow is invalid.
 
@@ -75,10 +76,30 @@ class ProcessRegistry:
         required_outputs: list of output keys that must be produced by the workflow.
         external_inputs : set of input keys provided from outside the workflow
                           (e.g. weather data). These bypass dependency validation.
+        explicit_order  : optional list of process_ids giving the intra-tick
+                          execution order (read from the scenario YAML).
+
+        Two ordering modes:
+          - Inferred (default, or a *partial* explicit_order): the execution order
+            is derived by a topological sort of the data dependencies, which also
+            detects cycles, and a key may have only one producer. This is the safe
+            mode for descending (acyclic) graphs.
+          - Manual (a *total* explicit_order listing every process): the modeller
+            states the full order, so the socle executes it literally and does not
+            police it — same-tick feedback edges and a key written by several
+            processes (sequential read-modify-write) are allowed. The order is
+            taken from explicit_order; no topological sort or cycle detection is
+            run. All the non-ordering checks below (dependency existence, unit,
+            kind, grid, frequency/aggregation) still apply in both modes.
         """
 
         external_inputs = set(external_inputs or [])
         required_outputs = list(required_outputs or [])
+        explicit_order = list(explicit_order or [])
+        # Manual mode: every process is listed in explicit_order, so its order is
+        # fully determined and the modeller owns it (mirrors the hand-written
+        # sequence of a monolithic model). Ordering checks are then relaxed.
+        manual_order = is_total_order((p.id for p in processes), explicit_order)
         errors = []
 
         # --- uniqueness of process ids ---
@@ -102,14 +123,21 @@ class ProcessRegistry:
                     )
 
         # --- build output index: output key -> process id ---
+        # In manual mode a key may legitimately have several writers (a later
+        # process reads the current value and writes it back — sequential
+        # read-modify-write, e.g. a cut/grazing step mutating biomass after the
+        # growth step). The first writer is kept as the representative producer
+        # for the downstream unit/kind/frequency checks; the writers of one key
+        # are expected to agree on its unit and kind.
         output_index = {}
         for p in processes:
             for field in p.outputs:
                 if field.key in output_index:
-                    errors.append(
-                        f"Output key '{field.key}' produced by both "
-                        f"'{output_index[field.key]}' and '{p.id}'"
-                    )
+                    if not manual_order:
+                        errors.append(
+                            f"Output key '{field.key}' produced by both "
+                            f"'{output_index[field.key]}' and '{p.id}'"
+                        )
                 else:
                     output_index[field.key] = p.id
 
@@ -254,6 +282,15 @@ class ProcessRegistry:
 
         if errors:
             raise ValueError(format_error_list("Workflow validation failed", errors))
+
+        # --- manual mode: order is taken verbatim from explicit_order ---
+        # The modeller listed every process, so the order is fully specified.
+        # Skip the topological sort (and its cycle detection): same-tick feedback
+        # loops are allowed here and would otherwise be rejected as cycles. The
+        # scheduler re-applies the same explicit_order, so the two stay consistent.
+        if manual_order:
+            rank = {pid: i for i, pid in enumerate(explicit_order)}
+            return sorted(processes, key=lambda p: rank[p.id])
 
         # --- topological sort (also detects cycles) ---
         # edges[id] = set of process ids that must run before id

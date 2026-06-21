@@ -21,16 +21,7 @@ Convention: monthly = 30 days = 2 592 000 s.
 import warnings
 from numbers import Integral
 
-from pase.processes.spec import frequency_period_s
-
-
-def frequency_to_seconds(frequency):
-    """Return the period in seconds for a registered frequency.
-
-    Thin wrapper kept for the scheduler/orchestrator call sites; delegates to
-    the frequency registry (raises ValueError for an unknown frequency).
-    """
-    return frequency_period_s(frequency)
+from pase.processes.spec import frequency_period_s, is_total_order
 
 
 class WorkflowScheduler:
@@ -56,7 +47,7 @@ class WorkflowScheduler:
         # Validate that every process period is a multiple of base_dt_s.
         self._periods = {}
         for p in processes:
-            period_s = frequency_to_seconds(p.frequency)
+            period_s = frequency_period_s(p.frequency)
             if period_s % base_dt_s != 0:
                 raise ValueError(
                     f"Process '{p.id}' period ({period_s} s) is not a multiple "
@@ -74,9 +65,15 @@ class WorkflowScheduler:
         Processes not listed keep their relative topological position
         (stable sort). A warning is emitted for unlisted processes.
 
-        Raises ValueError if explicit_order inverts a same-frequency dependency:
-        placing a consumer before its producer at the same tick would silently
-        produce stale inputs without raising an exception at runtime.
+        Two modes, matching ProcessRegistry.validate_workflow:
+          - Partial explicit_order (some processes unlisted): the same-frequency
+            inversion guard below runs, so a consumer placed before its producer
+            at the same tick is rejected (it would silently read a stale input).
+          - Total explicit_order (every process listed): the modeller owns the
+            full order. The guard is skipped, allowing deliberate same-tick
+            feedback (a process reading a value its producer updates later in the
+            same tick reads the previous tick's value — the monolithic-loop
+            semantics).
         """
         if not self.explicit_order:
             return [p.id for p in self.processes]
@@ -99,43 +96,49 @@ class WorkflowScheduler:
         explicit_rank = {pid: i for i, pid in enumerate(self.explicit_order)}
         n = len(self.processes)
 
-        # --- Guard: detect same-frequency dependency inversions ---
+        # Total order = every process is listed. In that case the order is fully
+        # specified by the modeller, so the inversion guard is not run (deliberate
+        # feedback is allowed); see the method docstring.
+        is_total = is_total_order(known_ids, self.explicit_order)
+
+        # --- Guard: detect same-frequency dependency inversions (partial only) ---
         # Build a lookup from output key to producer id.
         output_to_producer = {
             f.key: p.id
             for p in self.processes
             for f in p.outputs
         }
-        for p in self.processes:
-            if p.id not in explicit_rank:
-                continue
-            for inp in p.inputs:
-                # Skip cross-frequency reads (aggregated history) and
-                # external / time sources — they have no same-tick constraint.
-                if inp.source in ('external', 'time') or inp.aggregation:
+        if not is_total:
+            for p in self.processes:
+                if p.id not in explicit_rank:
                     continue
-                producer_id = output_to_producer.get(inp.key)
-                if not producer_id or producer_id == p.id:
-                    continue
-                producer = next(q for q in self.processes if q.id == producer_id)
-                if producer.frequency != p.frequency:
-                    continue  # different frequencies: no same-tick constraint
-                if producer_id not in explicit_rank:
-                    # Producer not listed → sorted after all listed processes.
-                    # Consumer is listed → will always fire first. Violation.
-                    raise ValueError(
-                        f"explicit_order lists '{p.id}' but not its dependency "
-                        f"'{producer_id}' — '{p.id}' would fire before "
-                        f"'{producer_id}' at the same tick ('{p.frequency}'). "
-                        f"Add '{producer_id}' before '{p.id}' in explicit_order."
-                    )
-                if explicit_rank[producer_id] >= explicit_rank[p.id]:
-                    raise ValueError(
-                        f"explicit_order places '{p.id}' before its dependency "
-                        f"'{producer_id}' — both run at '{p.frequency}' and would "
-                        f"fire at the same tick. Move '{producer_id}' before "
-                        f"'{p.id}' in explicit_order."
-                    )
+                for inp in p.inputs:
+                    # Skip cross-frequency reads (aggregated history) and
+                    # external / time sources — they have no same-tick constraint.
+                    if inp.source in ('external', 'time') or inp.aggregation:
+                        continue
+                    producer_id = output_to_producer.get(inp.key)
+                    if not producer_id or producer_id == p.id:
+                        continue
+                    producer = next(q for q in self.processes if q.id == producer_id)
+                    if producer.frequency != p.frequency:
+                        continue  # different frequencies: no same-tick constraint
+                    if producer_id not in explicit_rank:
+                        # Producer not listed → sorted after all listed processes.
+                        # Consumer is listed → will always fire first. Violation.
+                        raise ValueError(
+                            f"explicit_order lists '{p.id}' but not its dependency "
+                            f"'{producer_id}' — '{p.id}' would fire before "
+                            f"'{producer_id}' at the same tick ('{p.frequency}'). "
+                            f"Add '{producer_id}' before '{p.id}' in explicit_order."
+                        )
+                    if explicit_rank[producer_id] >= explicit_rank[p.id]:
+                        raise ValueError(
+                            f"explicit_order places '{p.id}' before its dependency "
+                            f"'{producer_id}' — both run at '{p.frequency}' and would "
+                            f"fire at the same tick. Move '{producer_id}' before "
+                            f"'{p.id}' in explicit_order."
+                        )
 
         missing = [p.id for p in self.processes if p.id not in explicit_rank]
         if missing:

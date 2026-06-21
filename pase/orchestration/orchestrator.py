@@ -52,8 +52,9 @@ from numbers import Integral
 
 from pase.shared_state import (SharedState, validate_shared_state,
                                unit_conversion_factor, effective_unit)
+from pase.processes.spec import frequency_period_s
 from pase.orchestration.aggregations import AggregationRegistry
-from pase.orchestration.scheduler import WorkflowScheduler, frequency_to_seconds
+from pase.orchestration.scheduler import WorkflowScheduler
 
 
 # Returned by input resolution to signal that a process must be skipped for the
@@ -119,11 +120,15 @@ class Orchestrator:
         if validate:
             validate_shared_state(data, validate_units=validate_units)
 
-        # 2. Validate workflow -> topologically sorted list.
+        # 2. Validate workflow -> execution-ordered list. explicit_order is passed
+        #    through so a *total* order switches validation to manual mode (the
+        #    modeller owns the order; same-tick feedback and read-modify-write are
+        #    allowed). See ProcessRegistry.validate_workflow.
         sorted_processes = self._registry.validate_workflow(
             processes,
             required_outputs=required_outputs,
             external_inputs=external_inputs,
+            explicit_order=explicit_order,
         )
 
         # 3. Pre-run check: every grid IOField must have its grid_key in meta.grids.
@@ -231,7 +236,7 @@ class Orchestrator:
                     f"Process '{process_id}' output contract violated: {'; '.join(parts)}"
                 )
 
-            self._apply_outputs(spec, outputs, data)
+            self._apply_outputs(spec, outputs, data, history_lengths)
 
         # 6. Advance time to end of simulation window.
         shared_state.set_time_s(t_stop_s)
@@ -285,8 +290,8 @@ class Orchestrator:
             # No declared producer but history exists: aggregate all of it.
             return self._agg_registry.apply(inp.aggregation, history)
 
-        consumer_period = frequency_to_seconds(spec.frequency)
-        producer_period = frequency_to_seconds(producer.frequency)
+        consumer_period = frequency_period_s(spec.frequency)
+        producer_period = frequency_period_s(producer.frequency)
         window          = consumer_period // producer_period
         if window == 0:
             # Consumer finer than producer: rejected by validate_workflow, so
@@ -480,8 +485,17 @@ class Orchestrator:
                     .append(pad)
             )
 
-    def _apply_outputs(self, spec, outputs, data):
-        """Write process outputs to SharedState state and history."""
+    def _apply_outputs(self, spec, outputs, data, history_lengths):
+        """Write process outputs to SharedState state and history.
+
+        history_lengths is the per-variable history length captured at the start
+        of the current tick. It lets a second writer of the same key within one
+        tick (a read-modify-write, or two producers under a manual explicit_order)
+        overwrite this tick's history entry instead of appending a second one, so
+        every series stays one-entry-per-tick and index-aligned across
+        same-frequency variables — the invariant the aggregation windows and
+        warm-up padding rely on. State always reflects the latest write.
+        """
         for field in spec.outputs:
             value    = outputs[field.key]
             category, variable = field.key.split('.', 1)
@@ -551,10 +565,14 @@ class Orchestrator:
 
             data[category].setdefault('state', {})[variable] = state_value
 
-            # Append to history (list of values in production order).
-            (
-                data[category]
-                    .setdefault('history', {})
-                    .setdefault(variable, [])
-                    .append(history_value)
-            )
+            # History holds one value per tick per variable. If this variable was
+            # already written earlier in the same tick (a read-modify-write, or a
+            # second producer under a manual explicit_order), overwrite that
+            # tick's entry with the end-of-tick value rather than appending a
+            # second one; otherwise append.
+            hist = data[category].setdefault('history', {}).setdefault(variable, [])
+            written_this_tick = len(hist) > history_lengths.get(category, {}).get(variable, 0)
+            if written_this_tick:
+                hist[-1] = history_value
+            else:
+                hist.append(history_value)
