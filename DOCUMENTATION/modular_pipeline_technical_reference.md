@@ -1,42 +1,45 @@
-# Référence technique — Pipeline modulaire PASE
+# Technical reference — PASE modular pipeline
 
-## État d'avancement (mars 2026)
+## Implementation status
 
-| Step | Contenu | État |
+| Area | Content | State |
 |---|---|---|
-| Step 2 | `SharedState` — contrat de données partagé | ✅ Implémenté |
-| Step 3 | `ProcessSpec` / `IOField` / `ProcessRegistry` | ✅ Implémenté |
-| Step 4 | Orchestration / Scheduling | ✅ Implémenté |
-| Step 5 | Process jouets de démonstration | ✅ Implémenté |
-| Step 6 | Scénario YAML + runner complet | ✅ Implémenté |
-| Step 7 | Tests d'intégration complets | ✅ Implémenté |
+| SharedState | `SharedState` — shared data contract | ✅ Implemented |
+| Process spec | `ProcessSpec` / `IOField` / `ProcessRegistry` | ✅ Implemented |
+| Orchestration | Orchestration / scheduling | ✅ Implemented |
+| Toy models | Demonstration toy processes | ✅ Implemented |
+| Runner | YAML scenario + full runner | ✅ Implemented |
+| Tests | End-to-end integration tests | ✅ Implemented |
+| Spatial | Packaged weather/irradiance adapters + spatial crop model | ✅ Implemented |
 
 ---
 
-## Step 2 — SharedState (`pase/shared_state.py`)
+## SharedState (`pase/shared_state.py`)
 
-### Rôle
+### Role
 
-`SharedState` est le contrat de données partagé entre l'orchestrateur et les process.
-Il n'effectue pas de conversion métier : il valide une structure canonique et expose
-des accesseurs simples pour la lire et la modifier pendant l'exécution.
+`SharedState` is the data contract shared between the orchestrator and the processes. It performs no business conversion: it validates a canonical structure and exposes simple accessors to read and modify it during execution.
 
-### Structure canonique
+### Canonical structure
 
 ```python
 {
     'meta': {
-        'scenario_id': 'nom_du_scenario',   # str non vide
-        'time_base':   'UTC',               # toujours UTC
-        'units':       {},                  # unités globales (optionnel)
-        'grids':       {},                  # dict de Mesh (voir ci-dessous)
+        'scenario_id': 'scenario_name',     # non-empty str
+        'time_base':   'UTC',               # always UTC
+        'units':       {},                  # global units (optional)
+        'grids':       {},                  # dict of Mesh (see below)
     },
     'time': {
-        't0':   datetime(2026, 1, 1, tzinfo=timezone.utc),  # datetime UTC
-        't':    0,      # int >= 0, secondes écoulées depuis t0
-        'dt_s': 3600,   # int > 0,  pas de temps en secondes
+        't0':   datetime(2026, 1, 1, tzinfo=timezone.utc),  # UTC datetime
+        't':    0,      # int >= 0, seconds elapsed since t0
+        'dt_s': 3600,   # int > 0,  base step in seconds
+        # calendar fields derived from t0 + t, refreshed every tick:
+        'datetime':    datetime(2026, 1, 1, tzinfo=timezone.utc),  # current instant
+        'month':       1,    # calendar month (1-12)
+        'day_of_year': 1,    # day of year (1-366)
     },
-    # catégories optionnelles, uniquement celles utiles à la simulation :
+    # optional categories, only those needed by the simulation:
     'climate':    {'state': {}, 'history': {}, 'units': {}},
     'soil':       {'state': {}, 'history': {}, 'units': {}},
     'crop':       {'state': {}, 'history': {}, 'units': {}},
@@ -45,43 +48,39 @@ des accesseurs simples pour la lire et la modifier pendant l'exécution.
 }
 ```
 
-Chaque catégorie suit la même convention :
-- `state`   : dernier état calculé (instantané courant)
-- `history` : série temporelle des valeurs produites (peuplée par l'orchestrateur)
-- `units`   : unités déclarées pour les variables de cette catégorie
+Each category follows the same convention:
+- `state`   : last computed state (current instant)
+- `history` : time series of produced values (populated by the orchestrator)
+- `units`   : units declared for this category's variables
 
-### Grilles (`meta.grids`)
+The calendar fields (`datetime`, `month`, `day_of_year`) are derived by the clock from `t0 + t` at construction and on every `set_time_s` (the helper is `derive_calendar_fields`). Processes read them through `IOField(source='time')` as `time.datetime`, `time.month`, `time.day_of_year` (alongside `time.t`, `time.t0`, `time.dt_s`).
 
-Les grilles sont stockées dans `meta.grids` comme un dict de **références** vers des
-objets `Mesh` existants (pas de copies, pas de sérialisation).
+### Grids (`meta.grids`)
 
-Deux clés ont une sémantique contrainte :
-- `'crop'` : grille 2D au sol pour les variables de culture — **requise** si catégorie `crop` présente
-- `'soil'`  : grille pour les variables de sol — **requise** si catégorie `soil` présente.
-  Dans le cas simple (sol 2D), le même objet `Mesh` que `crop` peut être passé.
-  Dans le cas futur (sol 3D avec profondeur), un `Mesh` distinct peut être fourni.
+Grids are stored in `meta.grids` as a dict of **references** to existing `Mesh` objects (no copies, no serialization).
 
-Toute autre clé (ex. `'pv'`, `'structure'`) est acceptée librement comme grille de
-référence pour les process qui en ont besoin (ex. production photovoltaïque).
+Two keys have constrained semantics:
+- `'crop'` : 2D ground grid for crop variables — **required** when the `crop` category is present
+- `'soil'` : grid for soil variables — **required** when the `soil` category is present. In the simple case (2D soil), the same `Mesh` as `crop` may be passed. In the future case (3D soil with depth), a distinct `Mesh` may be supplied.
+
+Any other key (e.g. `'pv'`, `'structure'`) is accepted freely as a reference grid for the processes that need it (e.g. photovoltaic production).
 
 ```python
-# cas simple : grille 2D commune crop/sol
+# simple case: shared 2D crop/soil grid
 grids = {'crop': M, 'soil': M}
 
-# cas avec grille PV supplémentaire
+# case with an extra PV grid
 grids = {'crop': M_ground, 'soil': M_ground, 'pv': M_panels}
 
-# cas futur : sol 3D distinct
+# future case: distinct 3D soil
 grids = {'crop': M_2d, 'soil': M_3d, 'pv': M_panels}
 ```
 
-### API publique
+### Public API
 
 **`build_shared_state(...)`**
 
-Construit un payload canonique à partir d'entrées normalisées. La validation des unités
-est volontairement désactivée à la construction (appeler `validate_shared_state` avec
-`validate_units=True` si besoin).
+Builds a canonical payload from normalized inputs. Unit validation is deliberately disabled at construction (call `validate_shared_state` with `validate_units=True` when needed).
 
 ```python
 ss = build_shared_state(
@@ -101,30 +100,29 @@ ss = build_shared_state(
 
 **`validate_shared_state(shared_state, *, validate_units=False)`**
 
-Valide un payload existant. Lève un `ValueError` avec la liste complète des erreurs.
+Validates an existing payload. Raises `ValueError` with the full list of errors.
 
 **`SharedState(data, *, validate=False, validate_units=False)`**
 
-Accesseur runtime sur le dict. La validation est désactivée par défaut.
+Runtime accessor over the dict. Validation is disabled by default.
 
 ```python
 state = SharedState(ss)
 
 state.get_time_s()                        # -> int
-state.set_time_s(3600)
-state.get_state('crop', 'biomass_kg_m2') # -> valeur ou None
+state.set_time_s(3600)                    # also refreshes the calendar fields
+state.get_state('crop', 'biomass_kg_m2')  # -> value or None
 state.set_state('crop', 'biomass_kg_m2', 0.45)
-state.raw()                               # -> dict mutable sous-jacent
+state.raw()                               # -> underlying mutable dict
 ```
 
 ---
 
-## Step 3 — Spécification et registre de process (`pase/processes/`)
+## Process specification and registry (`pase/processes/`)
 
-### `IOField` et `ProcessSpec` (`spec.py`)
+### `IOField` and `ProcessSpec` (`spec.py`)
 
-`IOField` décrit une variable d'entrée ou de sortie d'un process.
-`ProcessSpec` est le contrat exécutable d'un process.
+`IOField` describes one input or output variable of a process. `ProcessSpec` is the executable contract of a process.
 
 ```python
 from pase.processes.spec import IOField, ProcessSpec
@@ -134,7 +132,7 @@ spec = ProcessSpec(
     frequency  = 'daily',
     inputs     = [
         IOField('climate.radiation_w_m2', 'W/m^2', aggregation='mean'),
-        IOField('crop.biomass_kg_m2',    'kg/m^2'),
+        IOField('crop.biomass_kg_m2',     'kg/m^2'),
     ],
     outputs    = [
         IOField('crop.biomass_kg_m2', 'kg/m^2'),
@@ -144,28 +142,20 @@ spec = ProcessSpec(
 )
 ```
 
-Registre de fréquences dans `spec.py` (source unique = le mapping nom → période).
-C'est un **registre ouvert** ; le rang (fin vs grossier) est **dérivé** de la
-période (une période plus courte = fréquence plus fine), il n'y a donc plus de
-table de rang séparée à synchroniser. API :
-- `register_frequency(nom, période_s)` : enregistre une fréquence (période entière
-  positive) ; lève si le nom existe déjà ou la période est invalide.
-- `frequency_period_s(nom)` : période en secondes (lève pour un nom inconnu).
-- `valid_frequencies()` : noms enregistrés, triés du plus fin au plus grossier.
-- `is_valid_frequency(nom)` : booléen.
+Frequency registry in `spec.py` (single source = the name → period mapping). It is an **open registry**; the rank (fine vs coarse) is **derived** from the period (a shorter period = a finer frequency), so there is no separate rank table to keep in sync. API:
+- `register_frequency(name, period_s)` : registers a frequency (positive integer period); raises if the name already exists or the period is invalid.
+- `frequency_period_s(name)` : period in seconds (raises for an unknown name).
+- `valid_frequencies()` : registered names, sorted from finest to coarsest.
+- `is_valid_frequency(name)` : boolean.
+- `is_total_order(process_ids, explicit_order)` : True when `explicit_order` lists every process id — the predicate that switches the registry and the scheduler to manual ordering (see Orchestration below).
 
-Fréquences livrées en standard : `quarter_hourly` (900 s), `hourly` (3600 s),
-`daily` (86400 s), `weekly` (604800 s), `monthly` (2592000 s = 30 j, convention MVP).
+Frequencies shipped as standard: `quarter_hourly` (900 s), `hourly` (3600 s), `daily` (86400 s), `weekly` (604800 s), `monthly` (2592000 s = 30 d, MVP convention).
 
-Registre de catégories dans `shared_state.py` (même principe, source unique
-`_CATEGORY_NAMES`, ordre d'insertion préservé) : `register_category(nom)`,
-`category_names()`, `is_valid_category(nom)`. Catégories standard : `climate`,
-`soil`, `crop`, `management`, `animal`.
+Category registry in `shared_state.py` (same principle, single source `_CATEGORY_NAMES`, insertion order preserved): `register_category(name)`, `category_names()`, `is_valid_category(name)`. Standard categories: `climate`, `soil`, `crop`, `management`, `animal`.
 
 ### `BaseProcessModel` (`model.py`)
 
-Classe abstraite pour structurer l'implémentation d'un process.
-Fournit `build_spec()` qui produit un `ProcessSpec` prêt à enregistrer.
+Abstract class to structure a process implementation. Provides `build_spec()`, which produces a ready-to-register `ProcessSpec`. A model instance is created once and reused every tick, so attributes on `self` provide per-process private state across ticks (outside the SharedState contract) — see the class docstring.
 
 ```python
 from pase.processes.model import BaseProcessModel
@@ -183,8 +173,7 @@ spec = CropGrowth().build_spec()
 
 ### `ProcessRegistry` (`registry.py`)
 
-Registre + validation de workflow. `validate_workflow` retourne la liste
-triée en ordre topologique, prête pour le scheduler.
+Registry + workflow validation. `validate_workflow` returns the list in execution order, ready for the scheduler.
 
 ```python
 from pase.processes.registry import ProcessRegistry
@@ -196,46 +185,35 @@ sorted_specs = registry.validate_workflow(
     processes        = specs,
     required_outputs = ['crop.biomass_kg_m2'],
     external_inputs  = {'climate.radiation_w_m2'},
+    explicit_order   = None,   # a *total* order switches to manual mode (see below)
 )
 ```
 
-Validations effectuées : unicité des ids, dépendances I/O, compatibilité
-de fréquence, compatibilité d'unités (via pint), sorties requises, cycles.
+Validations performed: id uniqueness, I/O dependencies, frequency compatibility, unit compatibility (via pint), required outputs, and — in inferred mode — single producer per key and cycle detection. When `explicit_order` lists **every** process (a total order), the workflow switches to **manual mode**: the topological sort and cycle detection are skipped, and a key may be produced by several processes (read-modify- write). The unit/dimension/kind/grid/frequency checks apply in both modes.
 
-Conversion d'unités (restreinte) : si producteur et consommateur déclarent des
-unités de même dimension mais différentes, un **facteur multiplicatif** est
-précalculé (`shared_state.unit_conversion_factor`) et appliqué à la valeur dans
-l'orchestrateur (scalaires et grilles). La transformation dimensionnelle de
-`integral` (taux `× seconde`, ex. `W/m^2` → `J/m^2`) est centralisée dans
-`shared_state.effective_unit(unité, agrégation)` — **source unique** partagée par la
-validation (`registry`) et la mise à l'échelle runtime (`orchestrator`), pour qu'elles
-ne divergent jamais. Les conversions **affines / à décalage** (`°C`↔`K`) sont
-**rejetées à la validation** — hors scope de la version minimale.
+Unit conversion (restricted): if a producer and a consumer declare same-dimension but different units, a **multiplicative factor** is precomputed (`shared_state.unit_conversion_factor`) and applied to the value in the orchestrator (scalars and grids). The dimensional transform of `integral` (rate `× second`, e.g. `W/m^2` → `J/m^2`) is centralized in `shared_state.effective_unit(unit, aggregation)` — a **single source** shared by validation (`registry`) and runtime scaling (`orchestrator`), so they never diverge. **Affine / offset** conversions (`°C`↔`K`) are **rejected at validation** — out of scope for the minimal version.
 
-**Règle de fréquence** :
-- producteur plus fin que consommateur → `aggregation` obligatoire sur l'input.
-- consommateur plus fin que producteur → autorisé ; le consommateur lit la
-  dernière valeur disponible dans `state` (ex. animal horaire ← biomasse journalière).
+**Frequency rule**:
+- producer finer than consumer → `aggregation` required on the input.
+- consumer finer than producer → allowed; the consumer reads the last available value in `state` (e.g. hourly animal ← daily biomass).
 
 ---
 
-## Step 4 — Orchestration (`pase/orchestration/`)
+## Orchestration (`pase/orchestration/`)
 
 ### `AggregationRegistry` (`aggregations.py`)
 
-Fonctions natives : `last`, `mean`, `sum`, `max`, `min`, `integral`. `integral` est
-*period-aware* (multiplie la somme par la période du producteur). Extensible via
-`register(name, func, *, period_aware=False, cumulative=False)`.
+Built-in functions: `last`, `mean`, `sum`, `max`, `min`, `integral`. `integral` is *period-aware* (multiplies the sum by the producer period). Extensible via `register(name, func, *, period_aware=False, cumulative=False)` (`cumulative=True` marks a sum-like reduction subject to warm-up).
 
 ### `WorkflowScheduler` (`scheduler.py`)
 
-Construit le plan d'exécution `[(t_s, process_id), ...]` à partir de la liste
-triée et du pas de temps de base. Gère l'ordre intra-tick via `explicit_order`
-(lu depuis le YAML de scénario).
+Builds the execution plan `[(t_s, process_id), ...]` from the ordered list and the base step. Governs the intra-tick order via `explicit_order` (read from the scenario YAML). Two modes, mirroring `validate_workflow`:
+- **inferred** (no / partial `explicit_order`): a same-frequency inversion guard rejects a consumer placed before its producer at the same tick;
+- **manual** (total `explicit_order`, every process listed): the order is executed verbatim and the inversion guard is disabled, so deliberate same-tick feedback is allowed.
 
 ### `Orchestrator` (`orchestrator.py`)
 
-Exécute le plan tick par tick sur un `SharedState`.
+Runs the plan tick by tick on a `SharedState`.
 
 ```python
 from pase.orchestration.orchestrator import Orchestrator
@@ -244,46 +222,40 @@ orchestrator = Orchestrator(registry)
 data = orchestrator.run(
     shared_state   = SharedState(ss),
     processes      = specs,
-    duration_s     = 86400 * 7,     # 7 jours
+    duration_s     = 86400 * 7,     # 7 days
     explicit_order = ['climate.forcing', 'management.events',
                       'soil.water_balance', 'soil.nitrogen',
                       'crop.stress', 'crop.growth', 'animal.herd'],
 )
 ```
 
-Pour chaque tick :
-1. Résolution des inputs depuis `state` (ou agrégation depuis `history`).
-2. Appel de `spec.run(inputs)`.
-3. Validation du contrat output (exactement les clés déclarées).
-4. Écriture dans `state` et `history`.
+For each tick:
+1. Resolve inputs from `state` (or aggregate from `history`).
+2. Call `spec.run(inputs)`.
+3. Validate the output contract (exactly the declared keys).
+4. Write to `state` and `history`.
 
-**Warm-up des agrégations cumulatives.** Si un input **requis** en agrégation
-cumulative (`sum`/`integral`) n'a pas encore de fenêtre complète (démarrage de la
-simulation), le process est **sauté** pour ce tick (pas d'appel à `run()`) et un **0
-de warm-up** est ajouté à l'historique de ses sorties — pour garder les séries
-**alignées par index** entre variables de même fréquence — **sans** écrire le `state`
-(la garde `None` d'une auto-référence reste fonctionnelle). Un input cumulatif
-**optionnel** retombe sur son `default`. `0` étant l'élément neutre de `sum`/`integral`,
-il ne fausse aucun cumul en aval. Détail dans le docstring de `orchestrator.py`
-(section « Warm-up of cumulative aggregations »).
+**History — one value per tick per variable.** When a key is written more than once in a tick (read-modify-write, or two producers in manual mode), the later write overwrites that tick's history entry instead of appending a second one, so series stay index-aligned across same-frequency variables. `state` always reflects the latest write.
+
+**Warm-up of cumulative aggregations.** If a **required** cumulative aggregated input (`sum`/`integral`) does not yet have a full window (simulation start), the process is **skipped** for that tick (no `run()` call) and a **warm-up 0** is appended to its outputs' history — to keep series **index-aligned** across same-frequency variables — **without** writing `state` (so a self-reference's `None` guard keeps working). An **optional** cumulative input falls back to its `default`. `0` being the additive identity of `sum`/`integral`, it does not bias any downstream cumulative. Details in the `orchestrator.py` docstring (section "Warm-up of cumulative aggregations").
 
 ---
 
-## Step 5 — Process jouets (`pase/processes/toy.py`)
+## Toy processes (`pase/processes/toy.py`)
 
-Neuf modèles de démonstration couvrant les 5 catégories :
+Nine demonstration models covering the 5 categories:
 
-| Process | Fréquence | Description |
+| Process | Frequency | Description |
 |---|---|---|
-| `ClimateForcingModel` | `quarter_hourly` | Valeurs climatiques constantes paramétrables |
-| `ManagementEventsModel` | `daily` | Irrigation et fertilisation journalières |
-| `RotationManagementModel` | `daily` | Rotation des cultures |
-| `GrazingManagementModel` | `daily` | Gestion du pâturage |
-| `SoilWaterBalanceModel` | `daily` | Bilan hydrique bucket |
-| `SoilNitrogenModel` | `daily` | Bilan azote minéral |
-| `CropStressModel` | `daily` | Indices de stress hydrique et azoté |
-| `CropGrowthModel` | `daily` | Accumulation biomasse (RUE) |
-| `AnimalHerdModel` | `hourly` | Broutage et excrétion |
+| `ClimateForcingModel` | `quarter_hourly` | Constant, configurable climate values |
+| `ManagementEventsModel` | `daily` | Daily irrigation and fertilization |
+| `RotationManagementModel` | `daily` | Crop rotation |
+| `GrazingManagementModel` | `daily` | Grazing management |
+| `SoilWaterBalanceModel` | `daily` | Bucket water balance |
+| `SoilNitrogenModel` | `daily` | Mineral nitrogen balance |
+| `CropStressModel` | `daily` | Water and nitrogen stress indices |
+| `CropGrowthModel` | `daily` | Biomass accumulation (RUE) |
+| `AnimalHerdModel` | `hourly` | Grazing and excretion |
 
 ```python
 from pase.processes.toy import build_toy_specs
@@ -296,44 +268,42 @@ specs = build_toy_specs({
 
 ---
 
-## Steps 6–7 — Implémentés
+## Spatial and weather components
 
-### Step 6 — Scénario YAML + runner complet (`pase/orchestration/runner.py`)
+Packaged components used by agrivoltaic / real-weather scenarios (all declarable like any other process; the spatial ones that need precomputed data are supplied via `model_provider`).
 
-`run_pipeline(config_path, grids=None, output_path=None, model_provider=None)` lit un
-scénario YAML, construit le `SharedState`, dérive le pas de base `dt_s` (GCD des
-fréquences), instancie les process (champ `impl` au format `module:Classe` ou
-`module.Classe`), exécute l'orchestrateur et retourne un rapport
-`{summary, final_state, history}`. Le rapport JSON n'est écrit sur disque que si
-`output_path` est fourni. Voir le scénario de démonstration
-`INPUTS/SCENARIOS/modular_demo_split_params.yaml` (+ `INPUTS/SCENARIOS/params/`) et
-`DOCUMENTATION/WORKPLAN/step_6_demo.md`.
+- **`WeatherDataModel` / `build_model_provider`** (`pase/processes/weather_adapter.py`) — drive the climate category from real weather data instead of constant forcing; `build_model_provider(...)` assembles a `{process_id: instance}` provider for `run_pipeline`. Used by `example_weather_adapter.py`.
+- **`IrradianceMapModel`** (`pase/processes/irradiance_adapter.py`) — serves a precomputed per-cell irradiance map at each tick as `climate.irradiance_grid` (`kind='grid'`). Lookups are built with `build_daily_lookup` / `build_hourly_lookup`.
+- **`PanelArray` + `build_panel_irradiance_model`** (same module) — describe a PV array by named geometry parameters (tilt, azimuth, rows, pitch, size, density) and run the ray-tracing precomputation into a ready-to-use `IrradianceMapModel`, so comparing layouts is a parameter sweep. The ground mesh and weather data are injected by the caller.
+- **`SpatialCropGrowthModel`** (`pase/processes/spatial_crop.py`) — a drop-in `crop.growth` reading `climate.irradiance_grid` (grid) instead of scalar radiation; PV shading lowers the spatial mean and hence growth. Declarable via `impl: pase.processes.spatial_crop:SpatialCropGrowthModel`.
 
-### Step 7 — Tests
-
-- Tests unitaires : `SharedState`, `ProcessSpec`, `ProcessRegistry`
-- Tests unitaires : process jouets, agrégations, scheduler
-- Tests d'intégration : chaîne complète end-to-end via `runner.py`
-- Tests de conservation d'énergie (socle, pas les modèles) :
-  `tests/ORCHESTRATION/test_energy_conservation.py` — invariance de l'intégrale au
-  pas de temps producteur, échelle par fenêtre consommateur, conservation du total
-  sur 210 jours (ppcm des fenêtres jour/semaine/mois).
+See `INPUTS/SCENARIOS/modular_demo_spatial.yaml` and `example_weather_adapter.py`.
 
 ---
 
-## Note — Gestion mémoire de `history` (hors scope actuel)
+## Runner (`pase/orchestration/runner.py`)
 
-Sur de longues simulations, les sections `history` de chaque catégorie peuvent devenir
-lourdes. À titre d'anticipation :
+`run_pipeline(config_path, grids=None, output_path=None, model_provider=None)` reads a YAML scenario, builds the `SharedState`, derives the base step `dt_s` (gcd of the frequencies), instantiates the processes (the `impl` field in `module:Class` or `module.Class` form), runs the orchestrator and returns a `{summary, final_state, history}` report. The JSON report is written to disk only when `output_path` is supplied. See the demo scenarios `INPUTS/SCENARIOS/modular_demo.yaml` and `modular_demo_split_params.yaml` (+ `INPUTS/SCENARIOS/params/`), and the runnable `example_modular_demo.py`.
 
-**Approche envisagée** : deux mécanismes complémentaires, paramétrables depuis le YAML.
+---
 
-1. **Fenêtre glissante** : ne conserver en RAM que les `N` derniers pas de temps.
-2. **Décharge périodique** : vider `history` vers un fichier à intervalles définis,
-   en s'appuyant sur l'`OutputsManager` existant (`pase/DATA_MANAGEMENT/OUTPUT/`).
+## Tests
 
-**Format recommandé** : HDF5 pour les séries temporelles spatiales (numpy natif,
-compressé, hiérarchique) ; JSON pour les événements et métadonnées.
+- Unit tests: `SharedState`, `ProcessSpec`, `ProcessRegistry`
+- Unit tests: toy processes, aggregations, scheduler
+- Integration tests: full end-to-end chain via `runner.py`
+- Manual-ordering tests: `tests/ORCHESTRATION/test_manual_ordering.py` — same-tick feedback, read-modify-write, one-entry-per-tick history.
+- Energy-conservation tests (the socle, not the models): `tests/ORCHESTRATION/test_energy_conservation.py` — integral invariance to the producer step, scaling per consumer window, total conservation over 210 days (lcm of the day/week/month windows).
 
-Voir `DOCUMENTATION/WORKPLAN/step_outputs_integration.md` pour l'analyse complète
-des options d'intégration avec l'`OutputsManager`.
+---
+
+## Note — `history` memory management (out of current scope)
+
+On long simulations, each category's `history` sections can grow large. As forward-looking anticipation:
+
+**Envisaged approach**: two complementary mechanisms, configurable from the YAML.
+
+1. **Sliding window**: keep only the last `N` time steps in RAM.
+2. **Periodic offload**: flush `history` to a file at defined intervals, building on the existing `OutputsManager` (`pase/DATA_MANAGEMENT/OUTPUT/`). The opt-in bridge `PipelineExporter` (`pase/orchestration/exporter.py`) already covers the results side of this.
+
+**Recommended format**: HDF5 for spatial time series (native numpy, compressed, hierarchical); JSON for events and metadata.

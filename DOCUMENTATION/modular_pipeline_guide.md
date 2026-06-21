@@ -1,83 +1,88 @@
-# Guide développeur — Pipeline modulaire PASE
+# Developer guide — PASE modular pipeline
 
-## Périmètre
+## Scope
 
-Ce guide décrit l'architecture et les conventions du pipeline modulaire PASE (steps 2–6).
-Il s'adresse aux développeurs qui souhaitent :
-- comprendre le flux d'exécution,
-- ajouter un nouveau process,
-- configurer et lancer un scénario.
+This guide describes the architecture and conventions of the PASE modular pipeline (the modular crop-model core). It is for developers who want to:
+- understand the execution flow,
+- add a new process,
+- configure and run a scenario.
 
 ---
 
-## Vue d'ensemble
+## Overview
 
 ```
-YAML de scénario
+Scenario YAML
       │
       ▼
-build_shared_state(...)   ← grids injectés par le script appelant
+build_shared_state(...)   ← grids injected by the calling script
       │
       ▼
 ProcessRegistry.validate_workflow(...)
-      │  (liste triée topologiquement)
+      │  (execution-ordered process list)
       ▼
 WorkflowScheduler.build_plan(...)
       │  (plan [(t_s, process_id), ...])
       ▼
 Orchestrator.run(...)
-      │  tick par tick : résolution inputs → run → écriture state+history
+      │  tick by tick: resolve inputs → run → write state+history
       ▼
-SharedState final  →  rapport JSON (runner.py)
+Final SharedState  →  JSON report (runner.py)
 ```
+
+`validate_workflow`, `WorkflowScheduler` and `build_plan` are **internal steps of `Orchestrator.run`**: `run_pipeline` (or `Orchestrator.run`) performs the whole chain for you — you do not call those three separately. The diagram shows the logical sequence, not an API you orchestrate by hand.
 
 ---
 
-## Composants et fichiers
+## Components and files
 
-| Composant | Fichier | Rôle |
+| Component | File | Role |
 |---|---|---|
-| `SharedState` | `pase/shared_state.py` | Contrat de données partagé |
-| `IOField` / `ProcessSpec` | `pase/processes/spec.py` | Contrat d'un process |
-| `BaseProcessModel` | `pase/processes/model.py` | Classe de base pour implémenter un process |
-| `ProcessRegistry` | `pase/processes/registry.py` | Registre + validation workflow |
-| `AggregationRegistry` | `pase/orchestration/aggregations.py` | Fonctions d'agrégation multi-fréquence |
-| `WorkflowScheduler` | `pase/orchestration/scheduler.py` | Plan d'exécution temporel |
-| `Orchestrator` | `pase/orchestration/orchestrator.py` | Exécution tick par tick |
-| `run_pipeline` | `pase/orchestration/runner.py` | Runner YAML → JSON |
-| Process jouets | `pase/processes/toy.py` | 9 modèles de démonstration |
+| `SharedState` | `pase/shared_state.py` | Shared data contract |
+| `IOField` / `ProcessSpec` | `pase/processes/spec.py` | A process's contract |
+| `BaseProcessModel` | `pase/processes/model.py` | Base class to implement a process |
+| `ProcessRegistry` | `pase/processes/registry.py` | Registry + workflow validation |
+| `AggregationRegistry` | `pase/orchestration/aggregations.py` | Multi-frequency aggregation functions |
+| `WorkflowScheduler` | `pase/orchestration/scheduler.py` | Temporal execution plan |
+| `Orchestrator` | `pase/orchestration/orchestrator.py` | Tick-by-tick execution |
+| `run_pipeline` | `pase/orchestration/runner.py` | YAML → JSON runner |
+| Toy processes | `pase/processes/toy.py` | 9 demonstration models |
+| `SpatialCropGrowthModel` | `pase/processes/spatial_crop.py` | Crop growth driven by a spatial irradiance grid |
+| `IrradianceMapModel`, `PanelArray`, `build_panel_irradiance_model` | `pase/processes/irradiance_adapter.py` | Spatial PV irradiance: serve a precomputed shading map; build it from panel geometry |
 
 ---
 
 ## 1. SharedState
 
-Structure canonique :
+Canonical structure:
 
 ```python
 {
     'meta': {
-        'scenario_id': 'mon_scenario',
+        'scenario_id': 'my_scenario',
         'time_base':   'UTC',
         'units':       {},
-        'grids':       {'crop': M, 'soil': M},  # dict de Mesh
+        'grids':       {'crop': M, 'soil': M},  # dict of Mesh
     },
     'time': {'t0': datetime(..., tzinfo=utc), 't': 0, 'dt_s': 900},
-    # catégories optionnelles :
+    # optional categories:
     'climate':    {'state': {}, 'history': {}, 'units': {}},
     'soil':       {'state': {}, 'history': {}, 'units': {}},
-    'crop':      {'state': {}, 'history': {}, 'units': {}},
+    'crop':       {'state': {}, 'history': {}, 'units': {}},
     'management': {'state': {}, 'history': {}, 'units': {}},
     'animal':     {'state': {}, 'history': {}, 'units': {}},
 }
 ```
 
-Construction :
+The clock block also carries the calendar fields derived from `t0 + t` (`datetime`, `month`, `day_of_year`) — see `source='time'` below.
+
+Construction:
 
 ```python
 from pase.shared_state import build_shared_state, SharedState
 
 data = build_shared_state(
-    scenario_id = 'mon_scenario',
+    scenario_id = 'my_scenario',
     t0          = datetime(2026, 1, 1, tzinfo=timezone.utc),
     dt_s        = 900,
     categories  = ['climate', 'soil', 'crop'],
@@ -89,32 +94,30 @@ data = build_shared_state(
 ss = SharedState(data)
 ```
 
-Règles importantes (validées par `validate_shared_state`) :
-- `meta.grids['crop']` requis si catégorie `crop` présente.
-- `meta.grids['soil']` requis si catégorie `soil` présente.
-- `animal.state.animals` (dict) requis si catégorie `animal` présente.
+Important rules (enforced by `validate_shared_state`):
+- `meta.grids['crop']` is required when the `crop` category is present.
+- `meta.grids['soil']` is required when the `soil` category is present.
+- `animal.state.animals` (a dict) is required when the `animal` category is present.
 
-Les valeurs d'état initiales propres à un modèle (p. ex. le calendrier de cultures
-d'un modèle de croissance) sont fournies via `category_templates` ou les paramètres
-du process ; elles ne font pas partie du contrat `SharedState`.
+Model-specific initial state values (e.g. a growth model's crop calendar) are provided through `category_templates` or the process parameters; they are not part of the `SharedState` contract.
 
 ---
 
-## 2. Implémenter un nouveau process
+## 2. Implementing a new process
 
-Sous-classer `BaseProcessModel` et appeler `build_spec()` :
+Subclass `BaseProcessModel` and call `build_spec()`:
 
 ```python
 from pase.processes.spec import IOField
 from pase.processes.model import BaseProcessModel
 
-class MonProcess(BaseProcessModel):
-    process_id = 'crop.mon_calcul'
+class MyProcess(BaseProcessModel):
+    process_id = 'crop.my_calc'
     frequency  = 'daily'
-    description = "Exemple : accumulation de biomasse."
+    description = "Example: biomass accumulation."
 
-    # Paramètres du modèle. Le runner instancie la classe via
-    # MaClasse(**process_parameters[process_id]) lu dans le YAML (cf. § Paramètres).
+    # Model parameters. The runner instantiates the class via
+    # MyClass(**process_parameters[process_id]) read from the YAML (see § Parameters).
     def __init__(self, efficiency=1e-6, initial_biomass=0.0):
         self.efficiency      = efficiency
         self.initial_biomass = initial_biomass
@@ -123,204 +126,159 @@ class MonProcess(BaseProcessModel):
         return [
             IOField('climate.radiation_w_m2', 'W/m^2', aggregation='mean'),
             IOField('soil.water_mm',          'mm'),
-            IOField('crop.mon_output',        'kg/m^2'),  # auto-référence : valeur du pas précédent
+            IOField('crop.my_output',         'kg/m^2'),  # self-reference: previous-step value
         ]
 
     def outputs(self):
         return [
-            IOField('crop.mon_output', 'kg/m^2'),
+            IOField('crop.my_output', 'kg/m^2'),
         ]
 
     def run(self, inputs):
-        # Premier tick : une auto-référence sans valeur antérieure vaut None.
-        biomass = inputs['crop.mon_output']
+        # First tick: a self-reference with no prior value is None.
+        biomass = inputs['crop.my_output']
         if biomass is None:
             biomass = self.initial_biomass
         radiation = inputs['climate.radiation_w_m2'] or 0.0
         water     = inputs['soil.water_mm']          or 0.0
-        return {'crop.mon_output': biomass + radiation * water * self.efficiency}
+        return {'crop.my_output': biomass + radiation * water * self.efficiency}
 
-spec = MonProcess().build_spec()
+spec = MyProcess().build_spec()
 ```
 
-Conventions :
-- La clé d'un output doit commencer par un préfixe de catégorie canonique (`crop.xxx`).
-- `run(inputs)` reçoit exactement les identifiants déclarés dans `inputs()` (la clé, ou l'`alias` s'il est défini).
-- `run(inputs)` doit retourner **exactement** les clés déclarées dans `outputs()`.
-- Un output non `optional` doit produire une valeur (`None` est rejeté à l'exécution).
-- Pour lire l'état du pas précédent, déclarer la propre clé output en input (auto-référence).
+Conventions:
+- An output key must start with a canonical category prefix (`crop.xxx`).
+- `run(inputs)` receives exactly the identifiers declared in `inputs()` (the key, or the `alias` when one is set).
+- `run(inputs)` must return **exactly** the keys declared in `outputs()`.
+- A non-`optional` output must produce a value (`None` is rejected at runtime).
+- To read the previous step's state, declare the process's own output key as an input (self-reference).
 
-### Paramètres du modèle (constructeur)
+### Model parameters (constructor)
 
-Le runner construit chaque modèle ainsi : `MaClasse(**process_parameters[process_id])`,
-où `process_parameters[process_id]` est le sous-dictionnaire YAML du scénario. Donc :
-- déclarez vos paramètres comme **arguments nommés** de `__init__` (avec des valeurs
-  par défaut) et stockez-les sur `self` ;
-- les clés du YAML doivent correspondre **exactement** aux noms d'arguments ; une clé
-  inconnue lève une `TypeError` explicite (citant le process et la classe).
+The runner builds each model as `MyClass(**process_parameters[process_id])`, where `process_parameters[process_id]` is the scenario's YAML sub-dictionary. Therefore:
+- declare your parameters as **named arguments** of `__init__` (with defaults) and store them on `self`;
+- the YAML keys must match the argument names **exactly**; an unknown key raises an explicit `TypeError` (naming the process and the class).
 
-### Ordre d'exécution (`requires`)
+### Execution order (`requires`)
 
-Par défaut, l'ordre d'exécution est déduit des **flux de données** : un producteur
-s'exécute avant ses consommateurs (tri topologique). Quand un process doit s'exécuter
-avant un autre **sans** qu'il existe de dépendance de données entre eux — contrainte de
-validité scientifique — déclarez-le via l'attribut de classe `requires`, une liste de
-`process_id` qui doivent tourner avant celui-ci :
+By default the execution order is derived from **data flow**: a producer runs before its consumers (topological sort). When a process must run before another **without** a data dependency between them — a scientific-validity constraint — declare it through the `requires` class attribute, a list of `process_id`s that must run before this one:
 
 ```python
-class MonProcess(BaseProcessModel):
-    process_id = 'crop.mon_calcul'
+class MyProcess(BaseProcessModel):
+    process_id = 'crop.my_calc'
     frequency  = 'daily'
-    requires   = ['management.rotation']   # tourne après la rotation, même sans lien de données
+    requires   = ['management.rotation']   # runs after rotation, with no data link
 ```
 
-Chaque `process_id` cité doit exister dans le workflow, sinon `validate_workflow` lève.
-À ne pas confondre avec `explicit_order` (§4), qui ne fait que **départager des process
-de même rang** : `requires` impose une véritable arête d'ordonnancement.
+Each listed `process_id` must exist in the workflow, otherwise `validate_workflow` raises. Not to be confused with `explicit_order` (§4): in inferred mode `explicit_order` only breaks ties between same-rank processes, whereas `requires` imposes a real ordering edge in the dependency graph.
 
-### État initial & premier tick
+### Per-process private state
 
-Au tout premier tick d'une variable, son historique est vide. Pour une **auto-référence**
-(un input qui est aussi un output du même process), l'orchestrateur fournit donc
-`None`. Gérez ce cas en repliant sur une valeur initiale — typiquement un paramètre
-du constructeur :
+A model is instantiated once and its `run()` is called every tick, so any attribute stored on the instance (`self._x`) persists across ticks and is **private to the process**: it is not part of the SharedState contract — not declared as an `IOField`, not validated, not written to state/history, not visible to other processes. Use it for internal scratch and cross-tick accumulators (e.g. compartment ages, the intermediate per-cell arrays of a tightly-coupled growth computation).
+
+Declare an `IOField` only for **genuine exchange variables** — values another process consumes, or that belong in the output report. A long `run()` that keeps its intermediates as locals or `self` attributes is fine: do not split a computation that is intrinsically coupled just to shorten it. The modular boundary should follow meaningful exchange variables, not internal steps.
+
+### Initial state & first tick
+
+At the very first tick of a variable, its history is empty. For a **self-reference** (an input that is also an output of the same process), the orchestrator therefore supplies `None`. Handle this case by falling back to an initial value — typically a constructor parameter:
 
 ```python
-biomass = inputs['crop.mon_output']
-if biomass is None:           # premier tick : pas encore de valeur antérieure
+biomass = inputs['crop.my_output']
+if biomass is None:           # first tick: no prior value yet
     biomass = self.initial_biomass
 ```
 
-Il n'y a pas de méthode d'initialisation dédiée : l'état initial se règle via les
-paramètres du modèle (ou, pour les champs structurels, via `category_templates`).
+There is no dedicated initialization method: initial state is set through the model parameters (or, for structural fields, through `category_templates`).
 
-**Pattern de reset (rotation de cultures).** Au-delà du premier tick, un état accumulé
-doit aussi être réinitialisé quand la culture change. La convention : un process amont
-(ex. `RotationManagementModel`) émet un signal `crop.changed` (1 au premier tick d'une
-nouvelle culture — et au démarrage — 0 sinon) ainsi que la valeur de départ
-`crop.initial_biomass_kg_m2` ; le process d'état combine ce signal avec la garde `None` :
+**Reset pattern (crop rotation).** Beyond the first tick, an accumulated state must also be reset when the crop changes. The convention: an upstream process (e.g. `RotationManagementModel`) emits a `crop.changed` signal (1 on the first tick of a new crop — and at start-up — 0 otherwise) plus the start value `crop.initial_biomass_kg_m2`; the state process combines that signal with the `None` guard:
 
 ```python
 crop_changed = inputs['crop.changed'] or 0
 biomass      = inputs['crop.biomass_kg_m2']
-if crop_changed or biomass is None:          # démarrage OU rotation
+if crop_changed or biomass is None:          # start-up OR rotation
     biomass = inputs['crop.initial_biomass_kg_m2']
 ```
 
-### Paramètres d'un `IOField`
+### `IOField` parameters
 
-| Paramètre | Inputs | Outputs | Rôle |
+| Parameter | Inputs | Outputs | Role |
 |---|---|---|---|
-| `key` | ✓ | ✓ | Clé namespacée `categorie.variable` (obligatoire). |
-| `unit` | ✓ | ✓ | Chaîne d'unité (`'W/m^2'`, `'-'` pour sans dimension). |
-| `source` | ✓ | — | `'shared_state'` (défaut), `'external'` (donnée injectée hors workflow, validation de dépendance court-circuitée), ou `'time'`. |
-| `aggregation` | ✓ | — | Réduction d'une fenêtre producteur (voir ci-dessous). Interdit sur un output. |
-| `kind` | ✓ | ✓ | `'scalar'` (défaut) ou `'grid'` (numpy ndarray aligné sur une grille). |
-| `grid_key` | ✓ | ✓ | Nom de la `Mesh` dans `meta.grids` ; **obligatoire** si `kind='grid'`, **doit** être `None` si `kind='scalar'`. Un input grille **doit** déclarer le même `grid_key` que la sortie de son producteur — sinon erreur avant exécution (un `grid_key` divergent mélangerait des cellules de surfaces distinctes). |
-| `optional` | ✓ | ✓ | Input : aucun producteur requis, repli sur `default`. Peut se combiner avec `aggregation` (sans producteur → `default` ; avec producteur → agrégé). |
-| `default` | ✓ | — | Valeur utilisée quand `optional` et aucun producteur n'est présent. |
-| `alias` | ✓ | — | Nom alternatif sous lequel la valeur est exposée à `run()` (voir « Lire une même clé via plusieurs agrégations »). Interdit sur un output. |
+| `key` | ✓ | ✓ | Namespaced key `category.variable` (required). |
+| `unit` | ✓ | ✓ | Unit string (`'W/m^2'`, `'-'` for dimensionless). |
+| `source` | ✓ | — | `'shared_state'` (default), `'external'` (data injected outside the workflow, dependency validation bypassed), or `'time'`. |
+| `aggregation` | ✓ | — | Reduction of a producer window (see below). Forbidden on an output. |
+| `kind` | ✓ | ✓ | `'scalar'` (default) or `'grid'` (numpy ndarray aligned on a grid). |
+| `grid_key` | ✓ | ✓ | Name of the `Mesh` in `meta.grids`; **required** when `kind='grid'`, **must** be `None` when `kind='scalar'`. A grid input **must** declare the same `grid_key` as its producer's output — otherwise an error is raised before execution (a mismatched `grid_key` would mix cells from distinct surfaces). |
+| `optional` | ✓ | ✓ | Input: no producer required, falls back to `default`. May combine with `aggregation` (no producer → `default`; with a producer → aggregated). |
+| `default` | ✓ | — | Value used when `optional` and no producer is present. |
+| `alias` | ✓ | — | Alternative name under which the value is exposed to `run()` (see "Reading one key through several aggregations"). Forbidden on an output. |
 
-#### Unités et conversion
+#### Units and conversion
 
-Quand un producteur et un consommateur d'une même clé déclarent des unités
-**différentes mais de même dimension**, la valeur est **convertie automatiquement**
-dans l'unité du consommateur par un facteur multiplicatif précalculé une fois par run
-(ex. un producteur en `kg/m^2` lu en `g/m^2` est multiplié par 1000 ; appliqué aux
-scalaires comme aux grilles). Le facteur se combine avec `aggregation='integral'`
-(l'unité effective du producteur devient `unité × seconde`, ex. `W/m^2` intégré →
-`MJ/m^2`).
+When a producer and a consumer of the same key declare **different but dimensionally compatible** units, the value is **converted automatically** into the consumer's unit by a multiplicative factor precomputed once per run (e.g. a producer in `kg/m^2` read as `g/m^2` is multiplied by 1000; applied to scalars and grids alike). The factor composes with `aggregation='integral'` (the producer's effective unit becomes `unit × second`, e.g. `W/m^2` integrated → `MJ/m^2`).
 
-> **Contrôles d'unités restreints (version minimale).** La validation n'autorise que
-> les conversions **multiplicatives**. Les unités **affines / à décalage** (`°C`↔`K`,
-> `°C`↔`°F`) ne sont pas converties : un tel couple producteur/consommateur est
-> **rejeté à la validation** avec une erreur explicite (déclarer des unités
-> compatibles multiplicativement, p. ex. `K` des deux côtés). Les unités sans
-> dimension (`''`, `'-'`, `'1'`) sont traitées comme un rapport 1:1. La validation
-> reste **dimensionnelle** : elle ne vérifie pas la justesse physique d'une
-> agrégation (sommer des températures reste possible et n'a pas de sens).
+> **Restricted unit checks (minimal version).** Validation allows only **multiplicative** conversions. **Affine / offset** units (`°C`↔`K`, `°C`↔`°F`) are not converted: such a producer/consumer pair is **rejected at validation** with an explicit error (declare multiplicatively compatible units, e.g. `K` on both sides). Dimensionless units (`''`, `'-'`, `'1'`) are treated as a 1:1 ratio. Validation stays **dimensional**: it does not check the physical soundness of an aggregation (summing temperatures is possible and meaningless).
 
 #### `source='time'`
 
-Lit directement depuis `SharedState['time']` (horloge de simulation) sans qu'un
-producteur soit nécessaire. La clé **doit** commencer par `time.` :
+Reads directly from `SharedState['time']` (the simulation clock); no producer is required. The key **must** start with `time.`. Available keys:
 
 ```python
-IOField('time.t',  's', source='time')   # temps écoulé depuis t0, en secondes
-IOField('time.t0', '-', source='time')   # datetime de départ (UTC)
+IOField('time.t',           's', source='time')   # elapsed time since t0, seconds
+IOField('time.t0',          '-', source='time')   # start datetime (UTC)
+IOField('time.dt_s',        's', source='time')   # base step, seconds
+IOField('time.datetime',    '-', source='time')   # current datetime (t0 + t)
+IOField('time.month',       '-', source='time')   # calendar month (1-12)
+IOField('time.day_of_year', '-', source='time')   # day of year (1-366)
 ```
 
-### Fréquences et agrégation
+`time.datetime`, `time.month` and `time.day_of_year` are derived from the clock once per tick (from `t0 + t`), so calendar-driven models (annual reset of a temperature sum, monthly crop coefficient, dated cut/fertilisation) need not rebuild the date in every `run()`.
 
-| Cas | Comportement |
+### Frequencies and aggregation
+
+| Case | Behaviour |
 |---|---|
-| Producteur même fréquence que consommateur | Lecture directe depuis `state` |
-| Producteur plus fin (ex. quarter_hourly → daily) | `aggregation` obligatoire sur l'input |
-| Producteur plus grossier (ex. daily → hourly) | Autorisé : le consommateur lit la dernière valeur disponible |
+| Producer same frequency as consumer | Direct read from `state` |
+| Producer finer (e.g. quarter_hourly → daily) | `aggregation` required on the input |
+| Producer coarser (e.g. daily → hourly) | Allowed: the consumer reads the last available value |
 
-La fenêtre agrégée contient les `N = période_consommateur / période_producteur`
-valeurs produites avant le tick courant (ancrage sur un instantané pris en début
-de tick, donc indépendant de l'ordre d'exécution intra-tick).
+The aggregated window holds the `N = consumer_period / producer_period` values produced before the current tick (anchored on a snapshot taken at the start of the tick, so it is independent of intra-tick execution order).
 
-#### Fonctions d'agrégation intégrées
+#### Built-in aggregation functions
 
-| Nom | Résultat | Usage typique |
+| Name | Result | Typical use |
 |---|---|---|
-| `'last'` | dernière valeur de la fenêtre | état instantané |
-| `'mean'` | moyenne | température, rayonnement moyen |
-| `'sum'` | somme | flux cumulatifs (précipitations) |
-| `'max'` | maximum (élément par élément) | température maximale |
-| `'min'` | minimum (élément par élément) | température minimale |
-| `'integral'` | `somme × période_producteur_s` | intègre un **taux** (p. ex. W/m² → J/m²/jour), indépendamment du pas de base |
+| `'last'` | last value of the window | instantaneous state |
+| `'mean'` | mean | temperature, mean radiation |
+| `'sum'` | sum | cumulative fluxes (precipitation) |
+| `'max'` | maximum (element-wise) | maximum temperature |
+| `'min'` | minimum (element-wise) | minimum temperature |
+| `'integral'` | `sum × producer_period_s` | integrates a **rate** (e.g. W/m² → J/m²/day), independent of the base step |
 
-`'integral'` est *période-aware* : l'orchestrateur lui passe la période du producteur
-en secondes, ce qui évite à tout modèle de convertir manuellement via `time.dt_s`.
-Toutes les fonctions opèrent élément par élément, donc fonctionnent à l'identique sur
-des scalaires et sur des grilles (`kind='grid'`). Des fonctions personnalisées
-peuvent être ajoutées via `AggregationRegistry.register(...)` (option `period_aware=True`
-pour recevoir `period_s`).
+`'integral'` is *period-aware*: the orchestrator passes it the producer period in seconds, sparing every model a manual conversion via `time.dt_s`. All functions operate element-wise, so they work identically on scalars and on grids (`kind='grid'`). Custom functions can be added via `AggregationRegistry.register(name, func, period_aware=False, cumulative=False)` (`period_aware=True` to receive `period_s`; `cumulative=True` to mark a sum-like reduction subject to the warm-up below).
 
-> **Exemple concret — une valeur « par jour » émise « par pas ».** `ClimateForcingModel`
-> reçoit `precip_mm_per_day` (un total journalier) mais l'émet **réparti sur ses pas**
-> (`precip_mm_per_day / steps_per_day`) à chaque tick. Un consommateur `daily` avec
-> `aggregation='sum'` reconstitue exactement le total. À retenir : un paramètre exprimé
-> « par jour » peut être produit « par pas » — c'est l'agrégation `sum` qui rétablit le
-> total côté consommateur.
+> **Concrete example — a "per-day" value emitted "per step".** `ClimateForcingModel` receives `precip_mm_per_day` (a daily total) but emits it **spread over its steps** (`precip_mm_per_day / steps_per_day`) at each tick. A `daily` consumer with `aggregation='sum'` reconstructs the exact total. Takeaway: a parameter expressed "per day" can be produced "per step" — the `sum` aggregation restores the total on the consumer side.
 
-#### Démarrage : fenêtre cumulative incomplète (warm-up)
+#### Start-up: incomplete cumulative window (warm-up)
 
-Au début d'une simulation, un consommateur **plus grossier** que son producteur n'a
-pas encore une fenêtre d'historique complète (ex. un intégrateur mensuel, au premier
-tick, ne voit pas 30 jours de données). Une agrégation **cumulative** (`sum`,
-`integral`) y serait sous-comptée. Le socle ne produit donc **aucune valeur
-invalide** : le process est **sauté** tant que sa première fenêtre n'est pas pleine
-(son `run()` n'est pas appelé), et un **0 de warm-up** est ajouté à l'historique de
-ses sorties pour garder les séries **alignées par index** entre variables de même
-fréquence. Le `state` n'est **pas** écrit (la garde `None` d'une auto-référence
-continue donc de fonctionner).
+At the start of a simulation, a consumer **coarser** than its producer does not yet have a full window of history (e.g. a monthly integrator, at the first tick, does not see 30 days of data). A **cumulative** aggregation (`sum`, `integral`) would be under-counted there. The socle therefore produces **no invalid value**: the process is **skipped** until its first window is full (its `run()` is not called), and a **warm-up 0** is appended to its outputs' history to keep series **index-aligned** across same-frequency variables. `state` is **not** written (so a self-reference's `None` guard keeps working).
 
-À retenir :
-- la série d'un consommateur cumulatif commence par un (ou plusieurs) `0` de warm-up,
-  puis les fenêtres pleines ; traiter ces `0` de tête comme « pas encore défini », pas
-  comme une mesure ;
-- `0` étant l'élément neutre de `sum`/`integral`, ces zéros ne faussent pas un cumul
-  en aval ;
-- un input cumulatif **optionnel** dont la fenêtre est partielle retombe sur son
-  `default` (au lieu de faire sauter le process) ;
-- une agrégation **intensive** (`mean`/`last`/`max`/`min`) n'est jamais sautée : elle
-  agrège simplement ce qui est disponible.
+Takeaways:
+- a cumulative consumer's series starts with one (or more) warm-up `0`s, then the full windows; treat those leading `0`s as "not yet defined", not as a measurement;
+- `0` being the additive identity of `sum`/`integral`, these zeros do not bias a downstream cumulative;
+- an **optional** cumulative input with a partial window falls back to its `default` (instead of skipping the process);
+- an **intensive** aggregation (`mean`/`last`/`max`/`min`) is never skipped: it simply aggregates whatever is available.
 
-#### Lire une même clé via plusieurs agrégations (`alias`)
+#### Reading one key through several aggregations (`alias`)
 
-Un même producteur peut alimenter un process via plusieurs agrégations en
-déclarant la clé plusieurs fois avec des `alias` distincts :
+The same producer can feed a process through several aggregations by declaring the key several times with distinct `alias`es:
 
 ```python
 def inputs(self):
     return [
-        IOField('climate.temperature_c', '°C', aggregation='mean', alias='climate.tmean'),
-        IOField('climate.temperature_c', '°C', aggregation='max',  alias='climate.tmax'),
-        IOField('climate.temperature_c', '°C', aggregation='min',  alias='climate.tmin'),
+        IOField('climate.temperature_c', 'degC', aggregation='mean', alias='climate.tmean'),
+        IOField('climate.temperature_c', 'degC', aggregation='max',  alias='climate.tmax'),
+        IOField('climate.temperature_c', 'degC', aggregation='min',  alias='climate.tmin'),
     ]
 
 def run(self, inputs):
@@ -328,12 +286,11 @@ def run(self, inputs):
     ...
 ```
 
-Sans `alias`, deux inputs partageant la même clé déclenchent une erreur de validation
-(identifiant d'input dupliqué).
+Without `alias`, two inputs sharing the same key trigger a validation error (duplicate input identifier).
 
 ---
 
-## 3. Enregistrer et valider un workflow
+## 3. Registering and validating a workflow
 
 ```python
 from pase.processes.registry import ProcessRegistry
@@ -348,31 +305,21 @@ sorted_specs = registry.validate_workflow(
 )
 ```
 
-`validate_workflow` collecte toutes les erreurs avant de lever et retourne la liste
-triée en ordre topologique (dépendances avant consommateurs).
+`validate_workflow` collects all errors before raising and returns the list in execution order (dependencies before consumers). It also accepts an optional `explicit_order`; see § 4 for how a *total* order switches it to manual mode.
 
 #### `source='external'` vs `external_inputs`
 
-Deux mécanismes complémentaires pour les inputs **sans producteur** dans le workflow ;
-l'un ou l'autre suffit à court-circuiter la validation de dépendance :
-- `IOField(..., source='external')` — déclaré **sur le champ**, dans le code du process :
-  marque cet input comme fourni hors pipeline.
-- `external_inputs` — un **ensemble de clés** passé à `validate_workflow` (et lu depuis
-  `workflow.external_inputs` du YAML) : déclare au niveau workflow quelles clés sont
-  injectées de l'extérieur.
+Two complementary mechanisms for inputs **with no producer** in the workflow; either one bypasses dependency validation:
+- `IOField(..., source='external')` — declared **on the field**, in the process code: marks this input as supplied outside the pipeline.
+- `external_inputs` — a **set of keys** passed to `validate_workflow` (and read from `workflow.external_inputs` in the YAML): declares at the workflow level which keys are injected from outside.
 
-Utiliser `source='external'` quand le champ est *toujours* externe par nature ;
-`external_inputs` quand c'est le **scénario** qui décide qu'une clé donnée est fournie
-de l'extérieur (ex. un forçage injecté par le script appelant).
+Use `source='external'` when the field is *always* external by nature; `external_inputs` when it is the **scenario** that decides a given key is supplied externally (e.g. a forcing injected by the calling script).
 
-> **Unités des inputs externes.** Comme un input externe n'a pas de producteur dans le
-> workflow, **aucune conversion d'unité n'est appliquée** : la valeur injectée doit
-> déjà être dans l'unité déclarée par l'`IOField` consommateur. C'est un contrat à la
-> charge de l'appelant (la validation ne peut pas le vérifier).
+> **Units of external inputs.** Since an external input has no producer in the workflow, **no unit conversion is applied**: the injected value must already be in the unit declared by the consuming `IOField`. That contract is the caller's responsibility (validation cannot check it).
 
 ---
 
-## 4. Exécuter le pipeline
+## 4. Running the pipeline
 
 ```python
 from pase.orchestration.orchestrator import Orchestrator
@@ -381,34 +328,29 @@ orchestrator = Orchestrator(registry)
 data = orchestrator.run(
     ss,
     specs,
-    duration_s      = 86400 * 7,
+    duration_s       = 86400 * 7,
     required_outputs = ['crop.biomass_kg_m2'],
     explicit_order   = ['climate.forcing', 'soil.water_balance', 'crop.growth'],
 )
 ```
 
-`explicit_order` est **optionnel** et lu depuis le YAML. L'ordre global est calculé
-automatiquement par tri topologique (un producteur s'exécute avant ses
-consommateurs) ; tu n'as donc pas à ordonner les dépendances toi-même.
-`explicit_order` ne sert qu'à **départager les process de même rang** (sans
-dépendance entre eux, ex. deux process climat au même tick) quand l'ordre importe.
-Tu peux l'omettre si l'ordre entre process indépendants est sans conséquence.
+### Two ordering modes
 
-> **`explicit_order` est vérifié, pas seulement indicatif.** Placer un consommateur
-> avant son producteur **à la même fréquence** lève une erreur explicite à la
-> construction du scheduler (ex. « explicit_order places 'crop.growth' before its
-> dependency 'climate.forcing' »). Ce n'est donc pas un simple indice : un ordre qui
-> contredit une dépendance est rejeté.
+The intra-tick execution order is governed by `explicit_order` (read from `workflow.explicit_order` in the YAML). There are **two modes**, selected by whether `explicit_order` lists *every* process in the workflow:
+
+**Inferred order** — `explicit_order` is absent or lists only *some* processes. The execution order is derived by a topological sort of the data dependencies (a producer runs before its consumers), so you do not order dependencies yourself. A *partial* `explicit_order` only breaks ties between independent same-rank processes. In this mode the socle **polices** the order: it detects cycles, requires each key to have a single producer, and rejects a same-frequency consumer placed before its producer (e.g. "explicit_order places 'crop.growth' before its dependency 'climate.forcing'").
+
+**Manual order** — `explicit_order` lists *every* process (a *total* order). The modeller then fully owns the sequence and the socle executes it **verbatim**: the topological sort and cycle detection are skipped, the same-frequency inversion guard is **disabled**, and a key may be written by **several** processes in turn (read-modify-write). This deliberately allows same-tick feedback between two processes — a read returns the current state (today's value if the producer already ran this tick, otherwise the previous tick's value), the semantics of a hand-written monolithic loop. The shipped demo scenarios list all processes, so they run in manual mode; their graph is descending, so the verbatim order is already correct.
+
+> In manual mode the ordering guards are off **on purpose**: an incorrect order silently reads a stale value instead of raising — you own the order. Use the inferred mode (drop some processes from `explicit_order`, or omit it entirely) if you want the socle to derive and check the order for you.
+
+**History keeps one value per tick per variable.** When a key is written more than once in a tick (read-modify-write, or two producers in manual mode), the later write **overwrites** that tick's history entry instead of appending a second one, so series stay index-aligned across same-frequency variables (the aggregation windows and warm-up padding rely on this). `state` always reflects the latest write.
 
 ---
 
-## 5. Lancer un scénario depuis le YAML
+## 5. Running a scenario from YAML
 
-Chaque entrée de `processes` déclare son implémentation via la clé `impl`
-(`'module:Classe'` ou `'module.Classe'`) que le runner importe dynamiquement et
-instancie avec ses `process_parameters`. **Il n'existe aucun repli implicite vers
-les modèles jouets** : un process sans `impl` ni instance fournie via
-`model_provider` est une erreur de configuration.
+Each `processes` entry declares its implementation via the `impl` key (`'module:Class'` or `'module.Class'`), which the runner imports dynamically and instantiates with its `process_parameters`. **There is no implicit fallback to the toy models**: a process with neither `impl` nor an instance supplied via `model_provider` is a configuration error.
 
 ```yaml
 processes:
@@ -418,23 +360,20 @@ processes:
     impl: pase.processes.toy:CropGrowthModel
 
 process_parameters:
-  climate.forcing:                       # paramètres inline
+  climate.forcing:                       # inline parameters
     temperature_c: 20.0
-  crop.growth: params/crop.yaml          # référence : params dans un fichier dédié
+  crop.growth: params/crop.yaml          # reference: parameters in a dedicated file
 ```
 
-#### Paramètres par modèle dans des fichiers séparés
+#### Per-model parameters in separate files
 
-Pour les modèles complexes, les paramètres d'un process peuvent être déportés dans
-un YAML dédié au lieu d'être inline. La valeur d'une entrée `process_parameters`
-est alors une **chaîne = chemin** (résolu relativement au scénario) vers un fichier
-qui contient les paramètres de ce modèle **sous sa propre clé `process_id`** :
+For complex models, a process's parameters can be moved to a dedicated YAML instead of being inline. A `process_parameters` entry's value is then a **string = path** (resolved relative to the scenario) to a file holding that model's parameters **under its own `process_id` key**:
 
 ```yaml
 process_parameters:
   crop.growth:    params/crop.yaml        # → params/crop.yaml[crop.growth]
-  soil.water:     params/soil_block.yaml  # regroupement : même fichier…
-  crop.phenology: params/soil_block.yaml  # …clé différente
+  soil.water:     params/soil_block.yaml  # grouping: same file…
+  crop.phenology: params/soil_block.yaml  # …different key
 ```
 ```yaml
 # params/soil_block.yaml
@@ -442,20 +381,11 @@ soil.water:     {field_capacity_mm: 120}
 crop.phenology: {gdd_base: 5}
 ```
 
-Plusieurs modèles peuvent pointer vers un même fichier (chacun lit sa clé). Comme
-chaque modèle est référencé **une seule fois**, un paramètre a toujours une source
-unique : aucune réécriture silencieuse n'est possible. Le fichier référencé n'est
-pas lui-même re-routé (une seule profondeur). Inline et référence se mélangent
-librement d'un modèle à l'autre.
+Several models may point to the same file (each reads its own key). Because each model is referenced **exactly once**, a parameter always has a single source: no silent override is possible. A referenced file is not itself re-routed (one level deep). Inline and reference forms mix freely across models.
 
-Exemple complet et exécutable : `INPUTS/SCENARIOS/modular_demo_split_params.yaml`
-(et son dossier `INPUTS/SCENARIOS/params/`) — variante de `modular_demo.yaml` qui
-montre un fichier par modèle (`climate`, `animal`) et des fichiers groupés
-(`management`, `soil`).
+A complete, runnable example: `INPUTS/SCENARIOS/modular_demo_split_params.yaml` (and its `INPUTS/SCENARIOS/params/` folder) — a variant of `modular_demo.yaml` showing a per-model file (`climate`, `animal`) and grouped files (`management`, `soil`).
 
-Un process peut aussi être fourni « vivant » via `model_provider`
-(`{process_id: instance}`) — utile pour les adaptateurs météo/spatiaux ; dans ce
-cas l'instance fournie prime sur la clé `impl`.
+A process can also be supplied "live" via `model_provider` (`{process_id: instance}`) — handy for weather/spatial adapters; in that case the supplied instance takes precedence over the `impl` key.
 
 ```python
 from pase.ENVIRONMENT.mesh import Mesh
@@ -471,86 +401,63 @@ result = run_pipeline(
 )
 ```
 
-Les grilles ne sont pas définies dans le YAML — elles sont construites par le
-script appelant et injectées via `grids` (uniquement nécessaires si les catégories
-`crop`/`soil` sont déclarées).
+Grids are not defined in the YAML — they are built by the calling script and injected via `grids` (only needed when the `crop`/`soil` categories are declared).
 
-### Exporter la sortie vers `OutputsManager`
+### Spatial (agrivoltaic) models
 
-`run_pipeline` retourne un rapport `{summary, final_state, history}` et, via
-`output_path`, sait écrire ce rapport **à plat dans un seul JSON**. Pour un stockage
-plus riche — déduplication par variante, séries spatiales volumineuses — utiliser
-`PipelineExporter`, le pont opt-in vers `OutputsManager` :
+For PV/agrivoltaic scenarios the package ships two spatial components, both usable like any other process:
+
+- **`SpatialCropGrowthModel`** (`pase.processes.spatial_crop`) — a drop-in replacement for the scalar `crop.growth` that reads `climate.irradiance_grid` (`kind='grid'`, MJ/m²/day per cell) instead of a scalar radiation, and uses its spatial mean to drive the canopy. PV shading is therefore implicit: shaded cells receive less irradiance. It takes no constructor argument, so it is declarable from YAML:
+
+  ```yaml
+  - id: crop.growth
+    impl: pase.processes.spatial_crop:SpatialCropGrowthModel
+  ```
+
+- **`IrradianceMapModel`** (`pase.processes.irradiance_adapter`) — serves a precomputed per-cell irradiance map at each tick as `climate.irradiance_grid`. It needs a ray-traced lookup, so it is supplied via `model_provider`, not `impl`. `PanelArray` + `build_panel_irradiance_model` (same module) build that model from named panel-geometry parameters (tilt, azimuth, number of rows, row pitch, size, density), so comparing layouts is a parameter sweep rather than editing geometric code. The ground mesh and weather data are injected by the caller (runtime objects, not YAML values). See `INPUTS/SCENARIOS/modular_demo_spatial.yaml` and `example_weather_adapter.py`.
+
+### Exporting output to `OutputsManager`
+
+`run_pipeline` returns a `{summary, final_state, history}` report and, via `output_path`, can write it **flat into a single JSON**. For richer storage — per-variant deduplication, large spatial series — use `PipelineExporter`, the opt-in bridge to `OutputsManager`:
 
 ```python
 from pase.DATA_MANAGEMENT.OUTPUT.outputs_manager import OutputsManager
 from pase.orchestration.exporter import PipelineExporter
 
-# `result` : le rapport renvoyé par run_pipeline (voir l'exemple ci-dessus — penser
-#            à passer `grids=` si le scénario déclare des catégories crop/soil).
-# `cfg`    : la config de scénario (dict, ex. yaml.safe_load du fichier), utilisée
-#            comme empreinte d'identité de la variante.
-om = OutputsManager('demo', 2026, 2026)          # location_name, années de sim
+# `result`: the report returned by run_pipeline (see the example above — remember
+#           to pass `grids=` if the scenario declares crop/soil categories).
+# `cfg`   : the scenario config (dict, e.g. yaml.safe_load of the file), used as the
+#           variant's identity fingerprint.
+om = OutputsManager('demo', 2026, 2026)          # location_name, sim years
 PipelineExporter(om).export(result, scenario_config=cfg)
 ```
 
-L'export ouvre (ou réutilise) une **variante** dont l'identité est le hash de
-`scenario_config` — deux runs aux entrées identiques partagent le même dossier ; des
-entrées différentes créent une nouvelle variante. Il écrit ensuite dans le
-sous-dossier `4-results/` : `summary.json`, `final_state.json`, `history_scalars.json`,
-et un fichier `.npy` par série de **grille** (`history_<categorie.variable>.npy`,
-mieux adapté aux champs spatiaux que le JSON). La `scenario_config` fournie est
-conservée dans `1-inputs/scenario_config.json` pour la traçabilité. Un nom de
-variante peut être imposé (`variant='run_A'`) plutôt que l'auto-incrément
-`variant_XX`.
+The export opens (or reuses) a **variant** whose identity is the hash of `scenario_config` — two runs with identical inputs share the same folder; different inputs create a new variant. It then writes into the `4-results/` sub-folder: `summary.json`, `final_state.json`, `history_scalars.json`, and one `.npy` file per **grid** series (`history_<category.variable>.npy`, better suited to spatial fields than JSON). The supplied `scenario_config` is kept in `1-inputs/scenario_config.json` for traceability. A variant name can be forced (`variant='run_A'`) instead of the auto-incremented `variant_XX`.
 
-Le runner reste indépendant de l'`OutputsManager` (la dépendance va dans un seul
-sens) : l'export est donc entièrement optionnel.
+The runner stays independent of `OutputsManager` (the dependency goes one way only): the export is therefore entirely optional.
 
-### Pas de base (`dt_s`) et fréquences
+### Base step (`dt_s`) and frequencies
 
-Deux notions distinctes :
-- `frequency` (sur le modèle) = à quelle cadence le process s'exécute. Valeurs
-  fournies en standard : `quarter_hourly`, `hourly`, `daily`, `weekly`, `monthly`
-  (toute autre valeur est rejetée à la construction du `ProcessSpec`). L'ensemble
-  est un **registre ouvert** : un intégrateur peut ajouter une fréquence à l'import
-  via `register_frequency(nom, période_s)` (voir la référence technique).
-- `dt_s` = le **pas de base** de l'horloge, en secondes.
+Two distinct notions:
+- `frequency` (on the model) = how often the process runs. Values shipped as standard: `quarter_hourly`, `hourly`, `daily`, `weekly`, `monthly` (any other value is rejected at `ProcessSpec` construction). The set is an **open registry**: an integrator can add a frequency at import time via `register_frequency(name, period_s)` (see the technical reference).
+- `dt_s` = the **base step** of the clock, in seconds.
 
-**`dt_s` est dérivé automatiquement et n'est pas configurable.** C'est une grandeur
-déduite, pas un paramètre : le runner la calcule comme le **pgcd des périodes de
-tous les process** — le plus grand pas qui aligne chaque process sur la grille
-temporelle. Exemple : `quarter_hourly` (900 s) + `daily` → `dt_s = 900` ; `weekly` +
-`monthly` → `dt_s = 86400`. `simulation.time` ne requiert (et n'accepte) que `t0` :
-déclarer une clé `dt_s` dans le YAML est **rejeté** par la validation de schéma.
-`duration_s` doit être un multiple du `dt_s` dérivé (donc un multiple du pgcd des
-périodes).
+**`dt_s` is derived automatically and is not configurable.** It is a derived quantity, not a parameter: the runner computes it as the **gcd of all process periods** — the largest step that aligns every process onto the time grid. Example: `quarter_hourly` (900 s) + `daily` → `dt_s = 900`; `weekly` + `monthly` → `dt_s = 86400`. `simulation.time` requires (and accepts) only `t0`: declaring a `dt_s` key in the YAML is **rejected** by schema validation. `duration_s` must be a multiple of the derived `dt_s` (hence a multiple of the gcd of the periods).
 
-> **Convention `monthly` (MVP).** Une période `monthly` vaut **30 jours fixes**
-> (2 592 000 s), pas un mois calendaire. Sur une simulation longue, 12 pas mensuels
-> couvrent 360 jours : un décalage d'environ 5 jours par an s'accumule, sans
-> avertissement. Pour des bilans pluriannuels alignés sur le calendrier, préférer une
-> fréquence plus fine et un compteur de mois dans le modèle.
+> **`monthly` convention (MVP).** A `monthly` period is **a fixed 30 days** (2,592,000 s), not a calendar month. Over a long simulation, 12 monthly steps cover 360 days: a drift of about 5 days per year accumulates, with no warning. For multi-year calendar-aligned balances, prefer a finer frequency and a month counter in the model.
 >
-> Corollaire — **fréquences non divisibles.** Agréger un producteur `weekly` vers un
-> consommateur `monthly` tronque la fenêtre à 4 semaines sur ~4,28 (30 jours ≠ nombre
-> entier de semaines). Pour une agrégation **cumulative** (`sum`, `integral`) c'est un
-> sous-comptage silencieux → **rejeté à la validation**. Pour une agrégation
-> **intensive** (`mean`, `last`, `max`, `min`) la valeur reste approximativement juste →
-> **autorisé avec un avertissement**. Privilégier des fréquences où la période du
-> consommateur est un multiple entier de celle du producteur (ex. `daily` → `monthly`).
+> Corollary — **non-divisible frequencies.** Aggregating a `weekly` producer into a `monthly` consumer truncates the window to 4 weeks out of ~4.28 (30 days ≠ a whole number of weeks). For a **cumulative** aggregation (`sum`, `integral`) this is a silent under-count → **rejected at validation**. For an **intensive** aggregation (`mean`, `last`, `max`, `min`) the value stays approximately right → **allowed with a warning**. Prefer frequencies where the consumer period is an integer multiple of the producer period (e.g. `daily` → `monthly`).
 
-### Scénario minimal exécutable
+### Minimal runnable scenario
 
-Le plus petit scénario complet : une catégorie, un process qui se suffit à lui-même
-(pas d'input à produire), aucune grille requise.
+The smallest complete scenario: one category, one self-sufficient process (no input to produce), no grid required.
 
 ```yaml
 simulation:
   scenario_id: minimal
-  # dt_s est dérivé automatiquement (ici 900 s, car ClimateForcingModel est quarter_hourly).
+  # dt_s is derived automatically (here 900 s, since ClimateForcingModel is quarter_hourly).
   time: {t0: "2026-01-01T00:00:00Z"}
-  duration_s: 604800            # 7 jours (multiple du dt_s dérivé)
+  duration_s: 604800            # 7 days (multiple of the derived dt_s)
   categories: [climate]
 processes:
   - id: climate.forcing
@@ -561,42 +468,24 @@ process_parameters:
 
 ```python
 from pase.orchestration.runner import run_pipeline
-result = run_pipeline('minimal.yaml')   # pas de grids : aucune catégorie crop/soil
+result = run_pipeline('minimal.yaml')   # no grids: no crop/soil category
 print(result['final_state'])
 ```
 
-### Helpers de test (`toy.py`)
+### Test helpers (`toy.py`)
 
-Pour monter rapidement un workflow complet à partir des 9 modèles jouets, sans
-réécrire chaque instanciation :
-- `build_toy_models(process_parameters=None)` → liste d'instances `BaseProcessModel`
-  (paramètres surchargeables par `process_id`).
-- `build_toy_specs(process_parameters=None)` → liste de `ProcessSpec` prêtes pour
-  `ProcessRegistry.register_many(...)` puis `validate_workflow(...)`.
+To quickly assemble a full workflow from the 9 toy models without rewriting each instantiation:
+- `build_toy_models(process_parameters=None)` → list of `BaseProcessModel` instances (parameters overridable per `process_id`).
+- `build_toy_specs(process_parameters=None)` → list of `ProcessSpec` ready for `ProcessRegistry.register_many(...)` then `validate_workflow(...)`.
 
 ---
 
-## Bonnes pratiques
+## Best practices
 
-- Nommer les clés I/O avec le format `categorie.variable` (ex: `soil.water_mm`).
-- **Choix du namespace (catégorie) d'une sortie** : la catégorie reflète le *domaine*
-  de la grandeur, pas le process qui la calcule. Une ET de référence relève du climat
-  (`climate.et0_mm`) ; un stock d'eau du sol relève du sol (`soil.water_mm`) ; la
-  biomasse relève de la culture (`crop.biomass_kg_m2`). Catégories valides :
-  `climate`, `soil`, `crop`, `management`, `animal`.
-- **Unités** : chaîne libre, `'-'` (ou `''`/`'1'`) pour sans dimension. La validation
-  est **dimensionnelle** (via Pint) entre un producteur et son consommateur — les
-  chaînes peuvent différer si les dimensions concordent (ex. `'W/m^2'` intégré → `'J/m^2'`).
-  Privilégier des unités Pint standard (`'W/m^2'`, `'kg/m^2'`, `'mm'`, `'kg/ha'`,
-  `'degC'`) et éviter d'inventer des composites ambigus (ex. `'degC.day'`).
-- Utiliser `aggregation='sum'` pour les flux cumulatifs (précipitations), `'mean'` pour les moyennes (température, rayonnement), `'integral'` pour intégrer un taux (W/m² → J/m²).
-- Pour un état accumulé sur plusieurs pas (biomasse, eau), déclarer la clé output en input avec `source='shared_state'` et gérer le `None` du premier tick (cf. § État initial).
-- **Plusieurs modèles agissant sur une même grandeur — pattern « delta ».** Une clé ne
-  peut avoir qu'**un seul producteur** : déclarer la même sortie (ex. `crop.biomass_kg_m2`)
-  dans deux process lève une erreur de validation (« produced by both … »). Pour coupler
-  plusieurs effets, chaque modèle écrit son **effet propre** sous une clé distincte (ex.
-  `crop.biomass_delta_growth`, `crop.biomass_delta_grazing`), et **un seul process
-  intégrateur** lit ces effets (+ l'état précédent en `source='shared_state'`) et produit
-  la grandeur cumulée. C'est le pattern utilisé par la rétroaction animal→biomasse des
-  modèles jouets (consommation animale lue par `crop.growth`).
-- Ne pas stocker de logique métier dans le `SharedState` : il transporte des valeurs, pas des règles.
+- Name I/O keys as `category.variable` (e.g. `soil.water_mm`).
+- **Choosing a output's namespace (category)**: the category reflects the *domain* of the quantity, not the process that computes it. A reference ET belongs to climate (`climate.et0_mm`); a soil water store belongs to soil (`soil.water_mm`); biomass belongs to the crop (`crop.biomass_kg_m2`). Valid categories: `climate`, `soil`, `crop`, `management`, `animal`.
+- **Units**: free string, `'-'` (or `''`/`'1'`) for dimensionless. Validation is **dimensional** (via Pint) between a producer and its consumer — the strings may differ if the dimensions match (e.g. `'W/m^2'` integrated → `'J/m^2'`). Prefer standard Pint units (`'W/m^2'`, `'kg/m^2'`, `'mm'`, `'kg/ha'`, `'degC'`) and avoid inventing ambiguous composites (e.g. `'degC.day'`).
+- Use `aggregation='sum'` for cumulative fluxes (precipitation), `'mean'` for means (temperature, radiation), `'integral'` to integrate a rate (W/m² → J/m²).
+- For state accumulated over several steps (biomass, water), declare the output key as an input with `source='shared_state'` and handle the first-tick `None` (see § Initial state).
+- **Several models acting on one quantity — the "delta" pattern.** A key may have only **one producer**: declaring the same output (e.g. `crop.biomass_kg_m2`) in two processes raises a validation error ("produced by both …"). To couple several effects, each model writes its **own effect** under a distinct key (e.g. `crop.biomass_delta_growth`, `crop.biomass_delta_grazing`), and **a single integrator process** reads those effects (+ the previous state via `source='shared_state'`) and produces the cumulated quantity. This is the pattern used by the toy models' animal→biomass feedback (animal consumption read by `crop.growth`). (In manual ordering mode, an alternative is a same-tick read-modify-write of the shared key — see § 4.)
+- Do not store business logic in `SharedState`: it carries values, not rules.
