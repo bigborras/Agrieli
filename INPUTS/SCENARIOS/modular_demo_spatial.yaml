@@ -18,7 +18,7 @@ simulation:
   scenario_id: modular_demo_spatial_v1
   time:
     t0: "2026-03-01T00:00:00Z"
-  duration_s: 7776000           # 90 days
+  duration_s: 15552000           # 90 days
   categories:
     - climate
     - management
@@ -113,10 +113,8 @@ process_parameters:
     uptake_coeff: 0.04
     initial_kg_ha: 25.0             # source unique de l'azote minéral initial
     
-  # La biomasse initiale est portée par management.rotation (initial_biomass_kg_m2).
-    
-  crop.growth:
-    initial_biomass: 0.0
+  # La biomasse initiale est portée par management.rotation (initial_biomass_kg_m2).    
+  #crop.growth:
     
   crop.PhenologySIMPLE:
     Tbase: 0

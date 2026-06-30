@@ -530,13 +530,16 @@ class CropPhenologySIMPLE(BaseProcessModel):
         return [IOField('crop.water_stress', '-'),
                 IOField('crop.TT', 'degC'),
                 IOField('crop.I50B_Wstressed', 'degC'),
-                IOField('climate.temperature_c', 'degC', aggregation='mean')]
+                IOField('climate.temperature_c', 'degC', aggregation='mean', alias='climate.tmean'),
+                IOField('climate.temperature_c', 'degC', aggregation='max', alias='climate.tmax')]
 
     def outputs(self):
         return [
             IOField('crop.rue', '-'),
             IOField('crop.TT', 'degC'),
-            IOField('crop.I50B_Wstressed', 'degC')
+            IOField('crop.I50B_Wstressed', 'degC'),
+            IOField('climate.tmean', 'degC'),
+            IOField('climate.tmax', 'degC')
         ]
 
     def run(self, inputs):
@@ -544,8 +547,8 @@ class CropPhenologySIMPLE(BaseProcessModel):
         TT = inputs['crop.TT']
         if TT is None:
             TT = 0
-        if inputs['climate.temperature_c'] > self._Tbase:
-            TT += (inputs['climate.temperature_c']-self._Tbase)
+        if inputs['climate.tmean'] > self._Tbase:
+            TT += (inputs['climate.tmean']-self._Tbase)
         else:
             pass
         
@@ -553,7 +556,7 @@ class CropPhenologySIMPLE(BaseProcessModel):
         I50B_Wstressed = inputs['crop.I50B_Wstressed']
         if I50B_Wstressed is None:
             I50B_Wstressed = self._I50B            
-        I50B_Wstressed += self._I50_max_water*(1-inputs['crop.water_stress'])
+        I50B_Wstressed += self._I50_max_water*inputs['crop.water_stress'] #In SIMPLE, no water stress = 1 and max water stress = 0 but here it is the contrary
 
 
         if (1-inputs['crop.water_stress'])<0.1:
@@ -572,7 +575,9 @@ class CropPhenologySIMPLE(BaseProcessModel):
         return {
             'crop.rue': fSolar,
             'crop.TT': TT,
-            'crop.I50B_Wstressed': I50B_Wstressed 
+            'crop.I50B_Wstressed': I50B_Wstressed,
+            'climate.tmean': inputs['climate.tmean'],
+            'climate.tmax': inputs['climate.tmax']
         }
 
 
