@@ -13,7 +13,6 @@ simulation:
   scenario_id: modular_demo_v1
   time:
     t0: "2026-03-01T00:00:00Z"
-    dt_s: 900                   # pas de base = quarter_hourly (900 s)
   duration_s: 7776000           # 90 jours
   categories:
     - climate
@@ -22,29 +21,32 @@ simulation:
     - crop
     - animal
   initial_state:
-    soil:
-      state:
-        water_mm: 80.0
-        n_available_kg_ha: 25.0
-    crop:
-      state:
-        start: "2026-03-01T00:00:00Z"   # requis par validate_shared_state
-        biomass_kg_m2: 0.0
-        lai: 0.0
+    # Plus aucune valeur initiale dupliquée : eau/azote → process_parameters.soil.*,
+    # biomasse de culture → rotation_schedule (initial_biomass_kg_m2).
+    # Seul l'état structurel animal reste requis par validate_shared_state.
     animal:
       state:
         animals: {}                      # requis par validate_shared_state
 
-processes:
-  - climate.forcing
-  - management.events
-  - management.rotation
-  - management.grazing
-  - soil.water_balance
-  - soil.nitrogen
-  - crop.stress
-  - crop.growth
-  - animal.herd
+processes:                         # chaque process déclare son implémentation (clé impl)
+  - id: climate.forcing
+    impl: pase.processes.toy:ClimateForcingModel
+  - id: management.events
+    impl: pase.processes.toy:ManagementEventsModel
+  - id: management.rotation
+    impl: pase.processes.toy:RotationManagementModel
+  - id: management.grazing
+    impl: pase.processes.toy:GrazingManagementModel
+  - id: soil.water_balance
+    impl: pase.processes.toy:SoilWaterBalanceModel
+  - id: soil.nitrogen
+    impl: pase.processes.toy:SoilNitrogenModel
+  - id: crop.stress
+    impl: pase.processes.toy:CropStressModel
+  - id: crop.growth
+    impl: pase.processes.toy:CropGrowthModel
+  - id: animal.herd
+    impl: pase.processes.toy:AnimalHerdModel
 
 workflow:
   explicit_order:
@@ -66,10 +68,10 @@ workflow:
 
 process_parameters:
 
-  climate.forcing:                  # ClimateForcingModel(temperature_c, radiation_w_m2, precip_mm)
+  climate.forcing:                  # ClimateForcingModel(temperature_c, radiation_w_m2, precip_mm_per_day)
     temperature_c: 20.0             # °C
-    radiation_w_m2: 340.0           # W/m² (valeur constante par step de 15 min)
-    precip_mm: 0.2                  # mm par step de 15 min (≈ 19.2 mm/jour à dt_s=900)
+    radiation_w_m2: 340.0           # W/m² (valeur instantanée constante par step de 15 min)
+    precip_mm_per_day: 19.2         # mm/jour (le modèle répartit sur ses pas selon sa fréquence)
 
   management.events:                # ManagementEventsModel(irrigation_mm, fertilizer_kg_ha)
     irrigation_mm: 5.0              # mm/jour
@@ -82,11 +84,13 @@ process_parameters:
         specific_lai: 0.02          # m² feuille / g biomasse
         optimal_water_mm: 80.0      # seuil zéro-stress hydrique (mm)
         optimal_n_kg_ha: 20.0       # seuil zéro-stress azoté (kg N/ha)
+        initial_biomass_kg_m2: 0.0  # biomasse de départ de la culture (kg/m²)
       - start_day: 45               # Culture 2 : légumineuse (J45–J90)
         rue: 1.2
         specific_lai: 0.018
         optimal_water_mm: 60.0
         optimal_n_kg_ha: 15.0
+        initial_biomass_kg_m2: 0.0
 
   management.grazing:               # GrazingManagementModel(grazing_schedule)
     grazing_schedule:
@@ -96,16 +100,16 @@ process_parameters:
 
   soil.water_balance:               # SoilWaterBalanceModel(capacity_mm, et_coeff, drainage_coeff, initial_mm)
     capacity_mm: 150.0
-    et_coeff: 0.04                  # fraction de l'eau stockée perdue par ET/jour
+    et_coeff: 0.04                  # fraction du stock d'eau perdue par ET/jour (ni Kc cultural, ni ETP)
     drainage_coeff: 0.05
-    initial_mm: 80.0
+    initial_mm: 80.0                # source unique de l'eau initiale du sol (mm)
 
   soil.nitrogen:                    # SoilNitrogenModel(uptake_coeff, initial_kg_ha)
     uptake_coeff: 0.04
-    initial_kg_ha: 25.0
+    initial_kg_ha: 25.0             # source unique de l'azote minéral initial (kg N/ha)
 
-  crop.growth:                     # CropGrowthModel(initial_biomass)
-    initial_biomass: 0.0            # kg/m² — biomasse initiale à chaque nouvelle culture
+  # crop.growth n'a plus de paramètre : la biomasse initiale est portée par
+  # management.rotation (initial_biomass_kg_m2), source unique par culture.
 
   animal.herd:                      # AnimalHerdModel(grazing_rate, excretion_coeff, weight_per_head_kg)
     grazing_rate: 0.001             # fraction de biomasse consommée par tête et par heure

@@ -1,0 +1,6 @@
+# Paramètres du modèle de troupeau (un seul modèle dans ce fichier).
+
+animal.herd:                      # AnimalHerdModel(grazing_rate, excretion_coeff, weight_per_head_kg)
+  grazing_rate: 0.001             # fraction de biomasse consommée par tête et par heure
+  excretion_coeff: 0.3            # fraction de la biomasse consommée restituée en excrétion
+  weight_per_head_kg: 500.0       # kg par tête (valeur de référence)

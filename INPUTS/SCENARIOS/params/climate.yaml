@@ -1,0 +1,8 @@
+# Paramètres du modèle climatique.
+# Référencé par modular_demo_split_params.yaml (un seul modèle dans ce fichier).
+# Le fichier est toujours indexé par process_id, même pour un modèle unique.
+
+climate.forcing:                  # ClimateForcingModel(temperature_c, radiation_w_m2, precip_mm_per_day)
+  temperature_c: 20.0             # °C
+  radiation_w_m2: 340.0           # W/m² (valeur instantanée constante par step de 15 min)
+  precip_mm_per_day: 19.2         # mm/jour (le modèle répartit sur ses pas selon sa fréquence)

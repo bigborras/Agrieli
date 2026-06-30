@@ -47,8 +47,7 @@ from pase.DATA_MANAGEMENT.visualization_in_3D import open_pyvista_3D_visualizati
 from pase.ENVIRONMENT.mesh import Mesh
 from pase.orchestration.runner import run_pipeline, load_pipeline_config
 from pase.processes.irradiance_adapter import IrradianceMapModel, build_daily_lookup
-from pase.processes.model import BaseProcessModel
-from pase.processes.spec import IOField
+from pase.processes.spatial_crop import SpatialCropGrowthModel
 from pase.processes.weather_adapter import build_model_provider, WeatherDataModel
 
 
@@ -210,84 +209,9 @@ def precompute_irradiance(ground_mesh, panel_pd, weather_data):
     return lookup
 
 
-# ---------------------------------------------------------------------------
-# Spatial plant growth model
-# ---------------------------------------------------------------------------
-
-class SpatialCropGrowthModel(BaseProcessModel):
-    """Radiation-use efficiency model driven by a precomputed irradiance grid.
-
-    Replaces CropGrowthModel (same process_id 'crop.growth') but reads
-    climate.irradiance_grid (kind='grid', MJ/m^2/day) instead of the scalar
-    climate.radiation_w_m2.  The mean irradiance across all ground cells is
-    used to drive a single-layer canopy RUE model, keeping biomass scalar
-    (kg/m^2) for compatibility with all other models in the pipeline.
-
-    The shading effect of PV panels is therefore implicit: cells shaded by
-    a panel receive less irradiance, reducing the spatial mean and thus
-    the daily biomass increment.
-    """
-
-    process_id = 'crop.growth'
-    frequency  = 'daily'
-
-    def __init__(self, initial_biomass=0.0):
-        self._initial_biomass = initial_biomass
-
-    def inputs(self):
-        return [
-            # Precomputed irradiance map (MJ/m^2/day per ground cell) - daily
-            IOField('climate.irradiance_grid',         'MJ/m^2',
-                    kind='grid', grid_key='crop'),
-            IOField('crop.water_stress',              '-'),
-            IOField('crop.n_stress',                  '-'),
-            # Self-reference: accumulate biomass across days
-            IOField('crop.biomass_kg_m2',             'kg/m^2'),
-            # Active crop parameters from RotationManagementModel
-            IOField('crop.rue',                  '-'),
-            IOField('crop.specific_lai',         '-'),
-            IOField('crop.changed',              '-'),
-            # Previous-day animal consumption (Pattern 1 feedback, cross-frequency)
-            IOField('animal.biomass_consumed_kg_m2',   'kg/m^2', aggregation='sum'),
-        ]
-
-    def outputs(self):
-        return [
-            IOField('crop.biomass_kg_m2', 'kg/m^2'),
-            IOField('crop.lai',           'm^2/m^2'),
-        ]
-
-    def run(self, inputs):
-        crop_changed = inputs['crop.changed'] or 0
-        biomass      = inputs['crop.biomass_kg_m2']
-
-        if crop_changed or biomass is None:
-            biomass = self._initial_biomass
-
-        # Spatial mean irradiance (MJ/m^2/day) - already in daily units,
-        # no conversion needed unlike the scalar W/m^2 path
-        irr_grid     = inputs['climate.irradiance_grid']
-        irr_mj       = float(irr_grid.mean()) if irr_grid is not None else 0.0
-
-        water_stress  = inputs['crop.water_stress']              or 0.0
-        n_stress      = inputs['crop.n_stress']                  or 0.0
-        rue           = inputs['crop.rue']                  or 0.0
-        specific_lai  = inputs['crop.specific_lai']         or 0.0
-        consumed      = inputs['animal.biomass_consumed_kg_m2']   or 0.0
-
-        # Subtract previous-day grazing consumption before computing growth
-        biomass = max(0.0, biomass - consumed)
-
-        stress        = max(water_stress, n_stress)
-        delta_biomass = rue * irr_mj * (1.0 - stress) * 1e-3   # g -> kg
-        biomass      += delta_biomass
-
-        lai = biomass * 1000.0 * specific_lai
-
-        return {
-            'crop.biomass_kg_m2': biomass,
-            'crop.lai':           lai,
-        }
+# SpatialCropGrowthModel now lives in pase.processes.spatial_crop (imported
+# above) so it is a reusable package component, declarable from a scenario YAML
+# via 'impl: pase.processes.spatial_crop:SpatialCropGrowthModel'.
 
 
 # ---------------------------------------------------------------------------
@@ -318,8 +242,9 @@ def run_spatial(grids, weather_data, lookup):
     proc_params = load_pipeline_config(SPATIAL_YAML).get('process_parameters', {})
     provider = build_model_provider(proc_params=proc_params, weather_data=weather_data, t0=T0)
 
-    # Replace scalar crop.growth with the spatial version
-    provider['crop.growth'] = SpatialCropGrowthModel(initial_biomass=0.0)
+    # Replace scalar crop.growth with the spatial version (initial biomass now
+    # comes from the rotation schedule, like the scalar CropGrowthModel)
+    provider['crop.growth'] = SpatialCropGrowthModel()
 
     # Add daily irradiance map model (lookup only, no runtime geometry)
     provider['climate.irradiance'] = IrradianceMapModel(

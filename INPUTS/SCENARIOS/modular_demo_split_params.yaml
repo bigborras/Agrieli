@@ -1,0 +1,81 @@
+# Variante de modular_demo.yaml qui illustre le ROUTAGE des paramètres par modèle
+# vers des fichiers YAML séparés (au lieu de tout déclarer inline).
+#
+# La valeur de chaque entrée process_parameters est une chaîne = chemin (résolu
+# relativement à ce scénario) vers un fichier indexé par process_id. Plusieurs
+# modèles peuvent pointer vers le même fichier (regroupement) ; chacun lit sa clé.
+# Comme chaque modèle est référencé une seule fois, un paramètre a une source unique.
+#
+# Démontre les deux cas :
+#   - un fichier par modèle        : climate.forcing → params/climate.yaml
+#                                    animal.herd     → params/animal.yaml
+#   - un fichier groupé            : les 3 modèles management.* → params/management.yaml
+#                                    les 2 modèles soil.*       → params/soil.yaml
+#
+# Comme modular_demo.yaml, ce scénario déclare des catégories crop/soil : les objets
+# Mesh sont construits par le script appelant et injectés via grids={...}.
+
+simulation:
+  scenario_id: modular_demo_split_params_v1
+  time:
+    t0: "2026-03-01T00:00:00Z"
+  duration_s: 7776000           # 90 jours
+  categories:
+    - climate
+    - management
+    - soil
+    - crop
+    - animal
+  initial_state:
+    animal:
+      state:
+        animals: {}             # requis par validate_shared_state
+
+processes:
+  - id: climate.forcing
+    impl: pase.processes.toy:ClimateForcingModel
+  - id: management.events
+    impl: pase.processes.toy:ManagementEventsModel
+  - id: management.rotation
+    impl: pase.processes.toy:RotationManagementModel
+  - id: management.grazing
+    impl: pase.processes.toy:GrazingManagementModel
+  - id: soil.water_balance
+    impl: pase.processes.toy:SoilWaterBalanceModel
+  - id: soil.nitrogen
+    impl: pase.processes.toy:SoilNitrogenModel
+  - id: crop.stress
+    impl: pase.processes.toy:CropStressModel
+  - id: crop.growth
+    impl: pase.processes.toy:CropGrowthModel
+  - id: animal.herd
+    impl: pase.processes.toy:AnimalHerdModel
+
+workflow:
+  explicit_order:
+    - climate.forcing
+    - management.events
+    - management.rotation
+    - management.grazing
+    - soil.water_balance
+    - soil.nitrogen
+    - crop.stress
+    - crop.growth
+    - animal.herd
+  required_outputs:
+    - soil.water_mm
+    - soil.n_available_kg_ha
+    - crop.biomass_kg_m2
+    - animal.excretion_kg_ha
+  external_inputs: []
+
+process_parameters:
+  # Chaque modèle est routé vers le fichier qui porte ses paramètres (sous sa clé).
+  climate.forcing:     params/climate.yaml      # fichier dédié
+  management.events:    params/management.yaml   # ─┐
+  management.rotation:  params/management.yaml   #  ├─ regroupés dans un seul fichier
+  management.grazing:   params/management.yaml   # ─┘
+  soil.water_balance:   params/soil.yaml         # ─┬─ regroupés
+  soil.nitrogen:        params/soil.yaml         # ─┘
+  # crop.growth n'a pas de paramètre (biomasse initiale portée par management.rotation).
+  animal.herd:          params/animal.yaml       # fichier dédié
