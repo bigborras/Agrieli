@@ -1,10 +1,10 @@
 sand:
-    Value: 25.108574
+    Value: 28.0
     Type: float
     Limit: [0,100]
     Definition: proportion of sand in the soil
 clay:
-    Value: 25.965515
+    Value: 14.5
     Type: float
     Limit: [0,100]
     Definition: proportion of clay in the soil
@@ -14,7 +14,7 @@ coarse:
     Limit: [0,100]
     Definition: proportion of coarse fragments in the soil
 org:
-    Value: 3.0896551609039307
+    Value: 2.48
     Type: float
     Limit: [0,100]
     Definition: proportion of organic matter in the soil
